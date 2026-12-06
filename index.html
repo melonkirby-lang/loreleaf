@@ -27,17 +27,26 @@ a{color:var(--ac)}h3{margin:4px 0}
 .mood{display:flex;gap:6px;flex-wrap:wrap}.mood button{font-size:22px;padding:4px 10px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:8px}
+.cal button{padding:8px 0;position:relative}
+.cal .has::after{content:"";position:absolute;left:50%;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--tx);opacity:.5}
+.cal .sel{outline:2px solid var(--tx)}
+.yg{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.ym{cursor:pointer}
+.mg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.mg span,.mg i{aspect-ratio:1;border-radius:2px}
+.mg span{background:var(--bd)}
 </style>
 </head>
 <body>
 <main id="app">読み込み中…</main>
 <script>
 const sb=supabase.createClient('https://bscknympbruzwmkpgfeo.supabase.co','sb_publishable_i6rxHTA-VzZ967qs7L87tQ_Oj1_AhNn');
-const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on')){if(p[k])e.addEventListener(k.slice(2),p[k])}else if(k==='value')v=p[k];else e.setAttribute(k,p[k])}e.append(...c.flat().filter(x=>x!=null&&x!==false));if(v!==undefined)e.value=v;return e};
-const MOODS=[[5,'😄','最高'],[4,'🙂','良い'],[3,'😐','普通'],[2,'😟','いまいち'],[1,'😣','つらい']];
+const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on')){if(p[k])e.addEventListener(k.slice(2),p[k])}else if(k==='value')v=p[k];else if(p[k]!=null&&p[k]!==false)e.setAttribute(k,p[k])}e.append(...c.flat().filter(x=>x!=null&&x!==false));if(v!==undefined)e.value=v;return e};
+const MOODS=[[5,'😄','最高','#f2b84b'],[4,'🙂','良い','#8fcf8a'],[3,'😐','普通','#c3ccc6'],[2,'😟','いまいち','#8aa7d6'],[1,'😣','つらい','#a98bd1']];
 const fd=s=>{const[a,b,c]=s.split('-');return a+'年'+(+b)+'月'+(+c)+'日'};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
-let me=null,prof=null,view='home',vid=null,mode='login',msg=null;
+let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,cs={mode:'month',ym:null,day:null};
 const app=document.getElementById('app');
 const note=()=>msg&&h('div',{class:msg.ok?'ok':'err'},msg.t);
 const go=(v,id,m)=>{view=v;vid=id||null;msg=m||null;render();scrollTo(0,0)};
@@ -68,9 +77,9 @@ function authView(){
   return [h('h1',{},'🌱 LoreLeaf'),h('p',{class:'mu'},'経験を、知識へ。'),form];
 }
 
-const nav=(v,l)=>h('button',{class:view===v?'pri':'',onclick:()=>go(v)},l);
+const nav=(v,l)=>h('button',{class:view===v?'pri':'',onclick:()=>{if(v==='edit')pre=null;go(v)}},l);
 const hdr=()=>h('header',{},h('b',{},'🌱 LoreLeaf'),h('span',{class:'nv'},
-  nav('home','ホーム'),nav('mine','マイ日記'),nav('edit','✏️ 書く'),nav('profile',prof?.handle_name||'プロフィール'),
+  nav('home','ホーム'),nav('mine','マイ日記'),nav('cal','📅 カレンダー'),nav('edit','✏️ 書く'),nav('profile',prof?.handle_name||'プロフィール'),
   h('button',{onclick:()=>sb.auth.signOut()},'ログアウト')));
 
 function card(d,det){
@@ -128,10 +137,10 @@ function editView(d){
     const q=d?sb.from('diaries').update(row).eq('id',d.id).select().single():sb.from('diaries').insert({...row,user_id:me.id}).select().single();
     const {data,error}=await q;
     if(error){eb.className='err';eb.textContent=error.message;return}
-    go('detail',data.id,{ok:1,t:'保存しました'});
+    pre=null;go('detail',data.id,{ok:1,t:'保存しました'});
   }},
   h('h2',{},d?'日記を編集':'日記を書く'),
-  h('label',{},'日にち（過去もOK）'),f.d=h('input',{type:'date',required:'',value:d?.diary_date||today()}),
+  h('label',{},'日にち（過去もOK）'),f.d=h('input',{type:'date',required:'',value:d?.diary_date||pre||today()}),
   h('label',{},'今日の気分（任意）'),mrow,
   h('label',{},'タイトル（任意）'),f.t=h('input',{value:d?.title||'',maxlength:100}),
   h('div',{class:'g2'},fld('天気','w',['晴れ','曇り','雨','雪','その他'],d?.weather),fld('体調','c',['良好','普通','不調'],d?.condition)),
@@ -173,8 +182,67 @@ function profView(){
     note());
 }
 
+const pad=n=>String(n).padStart(2,'0');
+const ds=(y,m,d)=>y+'-'+pad(m)+'-'+pad(d);
+const shift=(s,k)=>{const[a,b,c]=s.split('-').map(Number);const t=new Date(a,b-1,c+k);return ds(t.getFullYear(),t.getMonth()+1,t.getDate())};
+const shiftM=(ym,k)=>{const[a,b]=ym.split('-').map(Number);const t=new Date(a,b-1+k,1);return t.getFullYear()+'-'+pad(t.getMonth()+1)};
+const avgMood=a=>{const x=a.filter(d=>d.mood).map(d=>d.mood);return x.length?MOODS.find(m=>m[0]===Math.round(x.reduce((p,q)=>p+q)/x.length)):null};
+const dot=c=>h('span',{style:'display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;background:'+c});
+const legend=()=>h('div',{class:'mu',style:'margin-top:10px'},...MOODS.map(([n,e,l,c])=>h('span',{},dot(c),e+l+'　')));
+const navRow=(label,prev,next)=>h('div',{class:'row',style:'margin-top:10px;align-items:center'},h('button',{onclick:prev},'◀'),h('b',{},label),h('button',{onclick:next},'▶'));
+
+async function calView(){
+  cs.ym=cs.ym||today().slice(0,7);
+  const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('posted_at').limit(2000);
+  if(error)msg={t:error.message};
+  const all=await withNames(data),by={};
+  all.forEach(d=>{(by[d.diary_date]=by[d.diary_date]||[]).push(d)});
+  const tabs=h('div',{class:'row',style:'margin-top:0'},[['year','年'],['month','月'],['week','週'],['day','日']].map(([k,l])=>h('button',{class:cs.mode===k?'pri':'',onclick:()=>{cs.mode=k;render()}},l)));
+  const write=k=>h('button',{onclick:()=>{pre=k;go('edit')}},'✏️ この日に書く');
+  const cards=k=>(by[k]||[]).length?by[k].map(d=>card(d)):[h('p',{class:'mu'},'この日の日記はありません')];
+  let out;
+  if(cs.mode==='year'){
+    const y=+cs.ym.slice(0,4);
+    out=[navRow(y+'年',()=>{cs.ym=(y-1)+'-01';render()},()=>{cs.ym=(y+1)+'-01';render()}),
+      h('div',{class:'yg'},Array.from({length:12},(_,i)=>{
+        const m=i+1,first=new Date(y,i,1).getDay(),n=new Date(y,m,0).getDate(),sq=[];
+        for(let j=0;j<first;j++)sq.push(h('i'));
+        for(let j=1;j<=n;j++){const a=by[ds(y,m,j)]||[],av=avgMood(a);sq.push(h('span',{style:a.length?'background:'+(av?av[3]:'var(--ac)'):null}))}
+        return h('div',{class:'ym',onclick:()=>{cs.ym=y+'-'+pad(m);cs.mode='month';cs.day=null;render()}},h('small',{},m+'月'),h('div',{class:'mg'},sq));
+      })),legend()];
+  }else if(cs.mode==='month'){
+    const [y,m]=cs.ym.split('-').map(Number),first=new Date(y,m-1,1).getDay(),n=new Date(y,m,0).getDate();
+    const cells=[...'日月火水木金土'].map(w=>h('small',{class:'mu'},w));
+    for(let i=0;i<first;i++)cells.push(h('span'));
+    for(let i=1;i<=n;i++){
+      const k=ds(y,m,i),a=by[k]||[],av=avgMood(a);
+      cells.push(h('button',{class:(a.length?'has':'')+(cs.day===k?' sel':''),style:av?'background:'+av[3]+';color:#23302a':null,title:av?av[1]+av[2]:null,onclick:()=>{cs.day=k;render()}},i));
+    }
+    const mm=all.filter(d=>d.mood&&d.diary_date.startsWith(cs.ym));
+    out=[navRow(y+'年'+m+'月',()=>{cs.ym=shiftM(cs.ym,-1);cs.day=null;render()},()=>{cs.ym=shiftM(cs.ym,1);cs.day=null;render()}),
+      h('div',{class:'cal'},cells),
+      h('div',{class:'mu',style:'margin-top:10px'},'今月の気分　',...MOODS.map(([q,e,l,c])=>h('span',{},dot(c),e+l+' '+mm.filter(d=>d.mood===q).length+'　'))),
+      ...(cs.day?[h('div',{class:'row'},h('b',{},fd(cs.day)),write(cs.day)),...cards(cs.day)]:[h('p',{class:'mu'},'日付をタップすると、その日の日記が出ます')])];
+  }else if(cs.mode==='week'){
+    const base=cs.day||today(),[a,b,c]=base.split('-').map(Number),start=shift(base,-new Date(a,b-1,c).getDay());
+    out=[navRow(fd(start)+' の週',()=>{cs.day=shift(base,-7);cs.ym=cs.day.slice(0,7);render()},()=>{cs.day=shift(base,7);cs.ym=cs.day.slice(0,7);render()})];
+    for(let i=0;i<7;i++){
+      const k=shift(start,i),list2=by[k]||[],av=avgMood(list2);
+      out.push(h('div',{class:'card'},
+        h('div',{class:'row',style:'margin-top:0;align-items:center'},h('b',{},fd(k)+'（'+'日月火水木金土'[i]+'）'),av?h('span',{},av[1]):null,h('button',{onclick:()=>{pre=k;go('edit')}},'＋')),
+        ...list2.map(d=>h('div',{class:'lk',onclick:()=>go('detail',d.id)},'・'+(d.title||'（無題）')))));
+    }
+  }else{
+    const k=cs.day||today();
+    out=[navRow(fd(k),()=>{cs.day=shift(k,-1);cs.ym=cs.day.slice(0,7);render()},()=>{cs.day=shift(k,1);cs.ym=cs.day.slice(0,7);render()}),
+      h('div',{class:'row',style:'margin-top:0'},write(k)),...cards(k)];
+  }
+  return [note(),tabs,...out];
+}
+
 async function body(){
   if(view==='profile')return profView();
+  if(view==='cal')return calView();
   if(view==='edit')return editView(vid?await one(vid):null);
   if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
   if(view==='mine'){
