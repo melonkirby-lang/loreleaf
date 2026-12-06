@@ -96,13 +96,27 @@ function card(d,det){
   return el;
 }
 const list=a=>a&&a.length?a.map(d=>card(d)):[h('p',{class:'mu'},'まだ日記がありません。')];
-const SEL='*,profiles(handle_name)';
-const one=async id=>(await sb.from('diaries').select(SEL).eq('id',id).maybeSingle()).data;
+const withNames=async a=>{
+  a=a||[];
+  const ids=[...new Set(a.map(d=>d.user_id))];
+  if(ids.length){
+    const {data}=await sb.from('profiles').select('id,handle_name').in('id',ids);
+    const m=Object.fromEntries((data||[]).map(p=>[p.id,p.handle_name]));
+    a.forEach(d=>{d.profiles={handle_name:m[d.user_id]||''}});
+  }
+  return a;
+};
+const one=async id=>{
+  const {data,error}=await sb.from('diaries').select('*').eq('id',id).maybeSingle();
+  if(error){msg={t:error.message};return null}
+  if(!data)return null;
+  return (await withNames([data]))[0];
+};
 const dl=(id,a)=>h('datalist',{id},a.map(x=>h('option',{value:x})));
 
 function editView(d){
   if(d&&d.user_id!==me.id)return h('p',{class:'err'},'この日記は編集できません');
-  const f={};let mood=d?.mood||0;
+  const f={};const eb=h('div');let mood=d?.mood||0;
   const mrow=h('div',{class:'mood'});
   const dm=()=>mrow.replaceChildren(...MOODS.map(([n,e,l])=>h('button',{type:'button',class:mood===n?'pri':'',title:l,onclick:()=>{mood=mood===n?0:n;dm()}},e)));
   dm();
@@ -113,7 +127,7 @@ function editView(d){
     const row={diary_date:f.d.value,title:v('t'),weather:v('w'),condition:v('c'),clothing:v('o'),place:v('p'),body:f.b.value||null,visibility:f.v.value,mood:mood||null,learn:v('l'),next_action:v('n')};
     const q=d?sb.from('diaries').update(row).eq('id',d.id).select().single():sb.from('diaries').insert({...row,user_id:me.id}).select().single();
     const {data,error}=await q;
-    if(error){msg={t:error.message};render();return}
+    if(error){eb.className='err';eb.textContent=error.message;return}
     go('detail',data.id,{ok:1,t:'保存しました'});
   }},
   h('h2',{},d?'日記を編集':'日記を書く'),
@@ -127,7 +141,7 @@ function editView(d){
   h('label',{},'🎯 次に活かしたいこと（任意）'),f.n=h('textarea',{rows:3,maxlength:1000,value:d?.next_action||''}),
   h('label',{},'公開設定'),
   f.v=h('select',{value:d?.visibility||'private'},h('option',{value:'private'},'非公開（自分だけ）'),h('option',{value:'public'},'公開（みんなが読める）')),
-  note(),
+  eb,
   h('div',{class:'row'},h('button',{class:'pri'},'保存'),h('button',{type:'button',onclick:()=>go(d?'detail':'home',d?.id)},'キャンセル')));
 }
 
@@ -164,11 +178,13 @@ async function body(){
   if(view==='edit')return editView(vid?await one(vid):null);
   if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
   if(view==='mine'){
-    const {data}=await sb.from('diaries').select(SEL).eq('user_id',me.id).order('diary_date',{ascending:false}).order('posted_at',{ascending:false});
-    return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(data)];
+    const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('diary_date',{ascending:false}).order('posted_at',{ascending:false});
+    if(error)msg={t:error.message};
+    return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(await withNames(data))];
   }
-  const {data}=await sb.from('diaries').select(SEL).eq('visibility','public').order('posted_at',{ascending:false}).limit(50);
-  return [h('div',{class:'mu'},'みんなの公開日記'),...list(data)];
+  const {data,error}=await sb.from('diaries').select('*').eq('visibility','public').order('posted_at',{ascending:false}).limit(50);
+  if(error)msg={t:error.message};
+  return [note(),h('div',{class:'mu'},'みんなの公開日記'),...list(await withNames(data))];
 }
 
 async function render(){
