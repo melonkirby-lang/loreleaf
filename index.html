@@ -36,6 +36,9 @@ a{color:var(--ac)}h3{margin:4px 0}
 .mg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .mg span,.mg i{aspect-ratio:1;border-radius:2px}
 .mg span{background:var(--bd)}
+.stamps{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
+.st{padding:2px 8px;font-size:13px;border-radius:999px}
+button:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -82,10 +85,37 @@ const hdr=()=>h('header',{},h('b',{},'🌱 LoreLeaf'),h('span',{class:'nv'},
   nav('home','ホーム'),nav('mine','マイ日記'),nav('cal','📅 カレンダー'),nav('edit','✏️ 書く'),nav('profile',prof?.handle_name||'プロフィール'),
   h('button',{onclick:()=>sb.auth.signOut()},'ログアウト')));
 
+const STAMPS=[['useful','🟢','役立った！'],['cite','📖','引用！'],['learned','💡','勉強になった！'],['empathy','😊','共感！'],['clear','👏','わかりやすい！']];
+async function toggle(d,t,on){
+  const q=sb.from('diary_stamps');
+  const {error}=on?await q.delete().match({diary_id:d.id,user_id:me.id,stamp_type:t}):await q.insert({diary_id:d.id,user_id:me.id,stamp_type:t});
+  if(error){alert(error.message);return}
+  if(on)d.stamps=d.stamps.filter(x=>!(x.user_id===me.id&&x.stamp_type===t));
+  else{d.stamps.push({user_id:me.id,stamp_type:t});d.sn=d.sn||{};d.sn[me.id]=prof?.handle_name||''}
+}
+function stampBox(d,det){
+  const box=h('div',{});
+  const draw=()=>{
+    const mine=d.user_id===me.id;
+    const bar=h('div',{class:'stamps'},STAMPS.map(([t,e,l])=>{
+      const c=d.stamps.filter(x=>x.stamp_type===t),on=c.some(x=>x.user_id===me.id);
+      return h('button',{type:'button',class:'st'+(on?' pri':''),title:l,disabled:mine?'':null,onclick:async ev=>{ev.stopPropagation();await toggle(d,t,on);draw()}},e+' '+(det?l+' ':'')+(c.length||''));
+    }));
+    const kids=[bar];
+    if(det){
+      if(mine)kids.push(h('small',{class:'mu'},'自分の日記には押せません。他の人のハンコがここに集まります。'));
+      STAMPS.forEach(([t,e,l])=>{const c=d.stamps.filter(x=>x.stamp_type===t);if(c.length)kids.push(h('div',{class:'mu'},e+' '+l+'：'+c.map(x=>d.sn[x.user_id]||'?').join('、')))});
+    }
+    box.replaceChildren(...kids);
+  };
+  draw();
+  return box;
+}
 function card(d,det){
   const m=MOODS.find(x=>x[0]===d.mood);
   const meta=[['天気',d.weather],['体調',d.condition],['服装',d.clothing],['場所',d.place]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join(' ／ ');
   const el=h('div',{class:'card'+(det?'':' lk'),onclick:det?null:()=>go('detail',d.id)},
+    d.visibility==='public'&&stampBox(d,det),
     h('div',{class:'mu'},'📅 '+fd(d.diary_date)+'　👤 '+(d.profiles?.handle_name||'')+(d.visibility==='private'?'　🔒非公開':'')),
     h('h3',{},(m?m[1]+' ':'')+(d.title||'（無題）')),
     meta&&h('small',{class:'mu'},meta),
@@ -115,11 +145,22 @@ const withNames=async a=>{
   }
   return a;
 };
+const withStamps=async a=>{
+  a.forEach(d=>{d.stamps=[];d.sn={}});
+  if(!a.length)return a;
+  const {data}=await sb.from('diary_stamps').select('diary_id,user_id,stamp_type').in('diary_id',a.map(d=>d.id));
+  const rows=data||[],uids=[...new Set(rows.map(r=>r.user_id))];
+  let names={};
+  if(uids.length){const {data:p}=await sb.from('profiles').select('id,handle_name').in('id',uids);names=Object.fromEntries((p||[]).map(x=>[x.id,x.handle_name]))}
+  rows.forEach(r=>{const d=a.find(x=>x.id===r.diary_id);if(d){d.stamps.push(r);d.sn[r.user_id]=names[r.user_id]||''}});
+  return a;
+};
+const prep=async a=>withStamps(await withNames(a));
 const one=async id=>{
   const {data,error}=await sb.from('diaries').select('*').eq('id',id).maybeSingle();
   if(error){msg={t:error.message};return null}
   if(!data)return null;
-  return (await withNames([data]))[0];
+  return (await prep([data]))[0];
 };
 const dl=(id,a)=>h('datalist',{id},a.map(x=>h('option',{value:x})));
 
@@ -195,7 +236,7 @@ async function calView(){
   cs.ym=cs.ym||today().slice(0,7);
   const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('posted_at').limit(2000);
   if(error)msg={t:error.message};
-  const all=await withNames(data),by={};
+  const all=await prep(data),by={};
   all.forEach(d=>{(by[d.diary_date]=by[d.diary_date]||[]).push(d)});
   const tabs=h('div',{class:'row',style:'margin-top:0'},[['year','年'],['month','月'],['week','週'],['day','日']].map(([k,l])=>h('button',{class:cs.mode===k?'pri':'',onclick:()=>{cs.mode=k;render()}},l)));
   const write=k=>h('button',{onclick:()=>{pre=k;go('edit')}},'✏️ この日に書く');
@@ -248,11 +289,11 @@ async function body(){
   if(view==='mine'){
     const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('diary_date',{ascending:false}).order('posted_at',{ascending:false});
     if(error)msg={t:error.message};
-    return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(await withNames(data))];
+    return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(await prep(data))];
   }
   const {data,error}=await sb.from('diaries').select('*').eq('visibility','public').order('posted_at',{ascending:false}).limit(50);
   if(error)msg={t:error.message};
-  return [note(),h('div',{class:'mu'},'みんなの公開日記'),...list(await withNames(data))];
+  return [note(),h('div',{class:'mu'},'みんなの公開日記'),...list(await prep(data))];
 }
 
 async function render(){
