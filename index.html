@@ -39,6 +39,10 @@ a{color:var(--ac)}h3{margin:4px 0}
 .stamps{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}
 .st{padding:2px 8px;font-size:13px;border-radius:999px}
 button:disabled{opacity:.6}
+.imgs{display:flex;gap:6px;overflow-x:auto;margin:8px 0}
+.imgs img{height:120px;border-radius:8px;display:block}
+.imgs.big{flex-wrap:wrap}
+.imgs.big img{height:auto;max-height:420px;max-width:100%}
 </style>
 </head>
 <body>
@@ -119,6 +123,7 @@ function card(d,det){
     h('div',{class:'mu'},'📅 '+fd(d.diary_date)+'　👤 '+(d.profiles?.handle_name||'')+(d.visibility==='private'?'　🔒非公開':'')),
     h('h3',{},(m?m[1]+' ':'')+(d.title||'（無題）')),
     meta&&h('small',{class:'mu'},meta),
+    d.images&&d.images.length?h('div',{class:'imgs'+(det?' big':'')},d.images.map(i=>h('a',{href:i.url,target:'_blank',onclick:ev=>ev.stopPropagation()},h('img',{src:i.url,alt:'',loading:'lazy'})))):null,
     d.body&&h('div',{class:'body'+(det?'':' clamp')},d.body),
     d.learn&&h('div',{class:'ins'},h('small',{class:'mu'},'💡 今日気づいたこと'),h('br'),d.learn),
     d.next_action&&h('div',{class:'ins'},h('small',{class:'mu'},'🎯 次に活かしたいこと'),h('br'),d.next_action));
@@ -128,6 +133,7 @@ function card(d,det){
       h('button',{onclick:()=>go('edit',d.id)},'✏️ 編集'),
       h('button',{onclick:async()=>{
         if(!confirm('この日記を削除しますか？'))return;
+        if(d.images&&d.images.length)await sb.storage.from('diary-images').remove(d.images.map(i=>i.path));
         const {error}=await sb.from('diaries').delete().eq('id',d.id);
         if(error){msg={t:error.message};render()}else go('mine',null,{ok:1,t:'削除しました'});
       }},'🗑 削除')));
@@ -155,7 +161,20 @@ const withStamps=async a=>{
   rows.forEach(r=>{const d=a.find(x=>x.id===r.diary_id);if(d){d.stamps.push(r);d.sn[r.user_id]=names[r.user_id]||''}});
   return a;
 };
-const prep=async a=>withStamps(await withNames(a));
+const withImages=async a=>{
+  a.forEach(d=>{d.images=[]});
+  if(!a.length)return a;
+  const {data}=await sb.from('diary_images').select('id,diary_id,storage_path,sort_order').in('diary_id',a.map(d=>d.id)).order('sort_order');
+  const rows=data||[];
+  if(!rows.length)return a;
+  const {data:su}=await sb.storage.from('diary-images').createSignedUrls(rows.map(r=>r.storage_path),3600);
+  const url=Object.fromEntries((su||[]).map(x=>[x.path,x.signedUrl]));
+  rows.forEach(r=>{const d=a.find(x=>x.id===r.diary_id);if(d&&url[r.storage_path])d.images.push({id:r.id,path:r.storage_path,url:url[r.storage_path]})});
+  return a;
+};
+const prepLite=async a=>withStamps(await withNames(a));
+const prep=async a=>withImages(await prepLite(a));
+const shrink=f=>new Promise((r,j)=>{const i=new Image();i.onerror=j;i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.85)};i.src=URL.createObjectURL(f)});
 const one=async id=>{
   const {data,error}=await sb.from('diaries').select('*').eq('id',id).maybeSingle();
   if(error){msg={t:error.message};return null}
@@ -170,15 +189,48 @@ function editView(d){
   const mrow=h('div',{class:'mood'});
   const dm=()=>mrow.replaceChildren(...MOODS.map(([n,e,l])=>h('button',{type:'button',class:mood===n?'pri':'',title:l,onclick:()=>{mood=mood===n?0:n;dm()}},e)));
   dm();
+  let keep=[...(d?.images||[])];const rem=[],add=[];
+  const th=h('div',{class:'imgs'});
+  const dt=()=>th.replaceChildren(
+    ...keep.map((x,i)=>h('div',{},h('img',{src:x.url,alt:''}),h('br'),h('button',{type:'button',onclick:()=>{rem.push(keep[i]);keep.splice(i,1);dt()}},'削除'))),
+    ...add.map((x,i)=>h('div',{},h('img',{src:x.url,alt:''}),h('br'),h('button',{type:'button',onclick:()=>{add.splice(i,1);dt()}},'削除'))));
+  dt();
+  const pick=h('input',{type:'file',accept:'image/*',multiple:'',onchange:async ev=>{
+    eb.textContent='';
+    for(const file of ev.target.files){
+      if(keep.length+add.length>=10){eb.className='err';eb.textContent='画像は10枚までです';break}
+      try{
+        const b=await shrink(file);
+        if(b.size>5*1048576){eb.className='err';eb.textContent='5MBを超える画像は追加できません';continue}
+        add.push({blob:b,url:URL.createObjectURL(b)});
+      }catch(x){eb.className='err';eb.textContent='この画像は読み込めませんでした'}
+    }
+    ev.target.value='';dt();
+  }});
+  const saveBtn=h('button',{class:'pri'},'保存');
   const fld=(l,k,opts,v)=>h('div',{},h('label',{},l),f[k]=h('input',{value:v||'',list:'dl_'+k,maxlength:60}),dl('dl_'+k,opts));
   return h('form',{class:'card',onsubmit:async e=>{
-    e.preventDefault();
+    e.preventDefault();saveBtn.disabled=true;eb.textContent='';
     const v=k=>f[k].value.trim()||null;
     const row={diary_date:f.d.value,title:v('t'),weather:v('w'),condition:v('c'),clothing:v('o'),place:v('p'),body:f.b.value||null,visibility:f.v.value,mood:mood||null,learn:v('l'),next_action:v('n')};
     const q=d?sb.from('diaries').update(row).eq('id',d.id).select().single():sb.from('diaries').insert({...row,user_id:me.id}).select().single();
     const {data,error}=await q;
-    if(error){eb.className='err';eb.textContent=error.message;return}
-    pre=null;go('detail',data.id,{ok:1,t:'保存しました'});
+    if(error){eb.className='err';eb.textContent=error.message;saveBtn.disabled=false;return}
+    const did=data.id,bk=sb.storage.from('diary-images');
+    let failed=0;
+    if(rem.length){
+      await sb.from('diary_images').delete().in('id',rem.map(x=>x.id));
+      await bk.remove(rem.map(x=>x.path));
+    }
+    for(let i=0;i<add.length;i++){
+      const path=me.id+'/'+did+'/'+Date.now()+'_'+i+'.jpg';
+      const up=await bk.upload(path,add[i].blob,{contentType:'image/jpeg'});
+      if(up.error){failed++;continue}
+      const ins=await sb.from('diary_images').insert({diary_id:did,storage_path:path,sort_order:keep.length+i});
+      if(ins.error){failed++;await bk.remove([path])}
+    }
+    pre=null;
+    go('detail',did,failed?{t:'日記は保存しましたが、画像'+failed+'枚は保存できませんでした'}:{ok:1,t:'保存しました'});
   }},
   h('h2',{},d?'日記を編集':'日記を書く'),
   h('label',{},'日にち（過去もOK）'),f.d=h('input',{type:'date',required:'',value:d?.diary_date||pre||today()}),
@@ -189,10 +241,11 @@ function editView(d){
   h('label',{},'本文（空でもOK・10000字まで）'),f.b=h('textarea',{rows:9,maxlength:10000,value:d?.body||''}),
   h('label',{},'💡 今日気づいたこと（任意）'),f.l=h('textarea',{rows:3,maxlength:1000,value:d?.learn||''}),
   h('label',{},'🎯 次に活かしたいこと（任意）'),f.n=h('textarea',{rows:3,maxlength:1000,value:d?.next_action||''}),
+  h('label',{},'📷 画像（10枚まで・自動で縮小されます）'),pick,th,
   h('label',{},'公開設定'),
   f.v=h('select',{value:d?.visibility||'private'},h('option',{value:'private'},'非公開（自分だけ）'),h('option',{value:'public'},'公開（みんなが読める）')),
   eb,
-  h('div',{class:'row'},h('button',{class:'pri'},'保存'),h('button',{type:'button',onclick:()=>go(d?'detail':'home',d?.id)},'キャンセル')));
+  h('div',{class:'row'},saveBtn,h('button',{type:'button',onclick:()=>go(d?'detail':'home',d?.id)},'キャンセル')));
 }
 
 function profView(){
@@ -236,7 +289,7 @@ async function calView(){
   cs.ym=cs.ym||today().slice(0,7);
   const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('posted_at').limit(2000);
   if(error)msg={t:error.message};
-  const all=await prep(data),by={};
+  const all=await prepLite(data),by={};
   all.forEach(d=>{(by[d.diary_date]=by[d.diary_date]||[]).push(d)});
   const tabs=h('div',{class:'row',style:'margin-top:0'},[['year','年'],['month','月'],['week','週'],['day','日']].map(([k,l])=>h('button',{class:cs.mode===k?'pri':'',onclick:()=>{cs.mode=k;render()}},l)));
   const write=k=>h('button',{onclick:()=>{pre=k;go('edit')}},'✏️ この日に書く');
