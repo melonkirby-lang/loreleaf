@@ -43,6 +43,7 @@ button:disabled{opacity:.6}
 .imgs img{height:120px;border-radius:8px;display:block}
 .imgs.big{flex-wrap:wrap}
 .imgs.big img{height:auto;max-height:420px;max-width:100%}
+.cite{border-left:3px solid var(--ac);background:rgba(47,125,91,.12);padding:6px 10px;margin:8px 0;border-radius:6px}
 </style>
 </head>
 <body>
@@ -53,7 +54,7 @@ const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p
 const MOODS=[[5,'😄','最高','#f2b84b'],[4,'🙂','良い','#8fcf8a'],[3,'😐','普通','#c3ccc6'],[2,'😟','いまいち','#8aa7d6'],[1,'😣','つらい','#a98bd1']];
 const fd=s=>{const[a,b,c]=s.split('-');return a+'年'+(+b)+'月'+(+c)+'日'};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
-let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,cs={mode:'month',ym:null,day:null};
+let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,preCite=null,cs={mode:'month',ym:null,day:null};
 const app=document.getElementById('app');
 const note=()=>msg&&h('div',{class:msg.ok?'ok':'err'},msg.t);
 const go=(v,id,m)=>{view=v;vid=id||null;msg=m||null;render();scrollTo(0,0)};
@@ -84,7 +85,7 @@ function authView(){
   return [h('h1',{},'🌱 LoreLeaf'),h('p',{class:'mu'},'経験を、知識へ。'),form];
 }
 
-const nav=(v,l)=>h('button',{class:view===v?'pri':'',onclick:()=>{if(v==='edit')pre=null;go(v)}},l);
+const nav=(v,l)=>h('button',{class:view===v?'pri':'',onclick:()=>{if(v==='edit'){pre=null;preCite=null}go(v)}},l);
 const hdr=()=>h('header',{},h('b',{},'🌱 LoreLeaf'),h('span',{class:'nv'},
   nav('home','ホーム'),nav('mine','マイ日記'),nav('cal','📅 カレンダー'),nav('edit','✏️ 書く'),nav('profile',prof?.handle_name||'プロフィール'),
   h('button',{onclick:()=>sb.auth.signOut()},'ログアウト')));
@@ -125,18 +126,21 @@ function card(d,det){
     meta&&h('small',{class:'mu'},meta),
     d.images&&d.images.length?h('div',{class:'imgs'+(det?' big':'')},d.images.map(i=>h('a',{href:i.url,target:'_blank',onclick:ev=>ev.stopPropagation()},h('img',{src:i.url,alt:'',loading:'lazy'})))):null,
     d.body&&h('div',{class:'body'+(det?'':' clamp')},d.body),
+    (d.cites||[]).map(c=>c.status==='visible'?h('div',{class:'cite lk',onclick:ev=>{ev.stopPropagation();go('detail',c.cited_id)}},h('small',{class:'mu'},'📎 引用'),h('div',{},c.title||'（無題）'),h('small',{class:'mu'},(c.author_name||'')+' ・ '+fd(c.diary_date))):h('div',{class:'cite mu'},c.status==='deleted'?'📎 引用元の日記は削除されました':'📎 引用元の日記は現在閲覧できません')),
     d.learn&&h('div',{class:'ins'},h('small',{class:'mu'},'💡 今日気づいたこと'),h('br'),d.learn),
     d.next_action&&h('div',{class:'ins'},h('small',{class:'mu'},'🎯 次に活かしたいこと'),h('br'),d.next_action));
   if(det){
     el.append(h('small',{class:'mu'},'投稿: '+new Date(d.posted_at).toLocaleString('ja-JP')+(m?'　気分: '+m[2]:'')));
-    if(d.user_id===me.id)el.append(h('div',{class:'row'},
+    el.append(h('div',{class:'row'},
+      h('button',{onclick:()=>{preCite={id:d.id,label:(d.user_id===me.id?'自分':(d.profiles?.handle_name||'')+'さん')+'の「'+(d.title||'無題')+'」'+fd(d.diary_date)};pre=null;go('edit')}},'📎 引用して書く'),
+      ...(d.user_id===me.id?[
       h('button',{onclick:()=>go('edit',d.id)},'✏️ 編集'),
       h('button',{onclick:async()=>{
         if(!confirm('この日記を削除しますか？'))return;
         if(d.images&&d.images.length)await sb.storage.from('diary-images').remove(d.images.map(i=>i.path));
         const {error}=await sb.from('diaries').delete().eq('id',d.id);
         if(error){msg={t:error.message};render()}else go('mine',null,{ok:1,t:'削除しました'});
-      }},'🗑 削除')));
+      }},'🗑 削除')]:[])));
   }
   return el;
 }
@@ -172,7 +176,18 @@ const withImages=async a=>{
   rows.forEach(r=>{const d=a.find(x=>x.id===r.diary_id);if(d&&url[r.storage_path])d.images.push({id:r.id,path:r.storage_path,url:url[r.storage_path]})});
   return a;
 };
-const prepLite=async a=>withStamps(await withNames(a));
+const withCites=async a=>{
+  a.forEach(d=>{d.cites=[]});
+  if(!a.length)return a;
+  const {data}=await sb.rpc('get_citation_cards',{p_ids:a.map(d=>d.id)});
+  (data||[]).forEach(c=>{const d=a.find(x=>x.id===c.citing_id);if(d)d.cites.push(c)});
+  return a;
+};
+const loadCands=async()=>{
+  const {data}=await sb.from('diaries').select('id,title,diary_date,user_id,visibility').order('posted_at',{ascending:false}).limit(300);
+  return withNames(data||[]);
+};
+const prepLite=async a=>withCites(await withStamps(await withNames(a)));
 const prep=async a=>withImages(await prepLite(a));
 const shrink=f=>new Promise((r,j)=>{const i=new Image();i.onerror=j;i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.85)};i.src=URL.createObjectURL(f)});
 const one=async id=>{
@@ -183,7 +198,7 @@ const one=async id=>{
 };
 const dl=(id,a)=>h('datalist',{id},a.map(x=>h('option',{value:x})));
 
-function editView(d){
+function editView(d,cands=[]){
   if(d&&d.user_id!==me.id)return h('p',{class:'err'},'この日記は編集できません');
   const f={};const eb=h('div');let mood=d?.mood||0;
   const mrow=h('div',{class:'mood'});
@@ -207,6 +222,18 @@ function editView(d){
     }
     ev.target.value='';dt();
   }});
+  let cites=(d?.cites||[]).map(c=>({cid:c.citation_id,id:c.cited_id,label:c.status==='visible'?(c.author_name||'')+'さんの「'+(c.title||'無題')+'」'+fd(c.diary_date):c.status==='deleted'?'（削除された日記）':'（閲覧できない日記）'}));
+  if(!d&&preCite&&!cites.some(x=>x.id===preCite.id))cites.push({id:preCite.id,label:preCite.label});
+  const cch=h('div'),sel=h('select',{}),cq=h('input',{placeholder:'🔍 引用したい日記を検索（タイトル・名前）',oninput:()=>drawC()});
+  const lab=c=>(c.user_id===me.id?'【自分】':(c.profiles?.handle_name||'')+'さん')+'「'+(c.title||'無題')+'」'+fd(c.diary_date);
+  const drawC=()=>{
+    cch.replaceChildren(...cites.map((c,i)=>h('div',{class:'cite'},c.label+' ',h('button',{type:'button',onclick:()=>{cites.splice(i,1);drawC()}},'×'))));
+    const kw=cq.value.trim().toLowerCase();
+    const opts=cands.filter(c=>c.id!==d?.id&&!cites.some(x=>x.id===c.id)&&(!kw||lab(c).toLowerCase().includes(kw))).slice(0,50);
+    sel.replaceChildren(h('option',{value:''},opts.length?'引用する日記を選ぶ…（'+opts.length+'件）':'該当する日記がありません'),...opts.map(c=>h('option',{value:c.id},lab(c))));
+  };
+  sel.addEventListener('change',()=>{const c=cands.find(x=>x.id===sel.value);if(c){cites.push({id:c.id,label:lab(c)});drawC()}});
+  drawC();
   const saveBtn=h('button',{class:'pri'},'保存');
   const fld=(l,k,opts,v)=>h('div',{},h('label',{},l),f[k]=h('input',{value:v||'',list:'dl_'+k,maxlength:60}),dl('dl_'+k,opts));
   return h('form',{class:'card',onsubmit:async e=>{
@@ -229,8 +256,15 @@ function editView(d){
       const ins=await sb.from('diary_images').insert({diary_id:did,storage_path:path,sort_order:keep.length+i});
       if(ins.error){failed++;await bk.remove([path])}
     }
-    pre=null;
-    go('detail',did,failed?{t:'日記は保存しましたが、画像'+failed+'枚は保存できませんでした'}:{ok:1,t:'保存しました'});
+    let cfail=0;
+    const kept=cites.filter(x=>x.cid).map(x=>x.cid);
+    const gone=(d?.cites||[]).filter(o=>!kept.includes(o.citation_id)).map(o=>o.citation_id);
+    if(gone.length){const r1=await sb.from('diary_citations').delete().in('id',gone);if(r1.error)cfail++}
+    const adds=cites.filter(x=>!x.cid);
+    if(adds.length){const r2=await sb.from('diary_citations').insert(adds.map(x=>({citing_diary_id:did,cited_diary_id:x.id})));if(r2.error)cfail++}
+    pre=null;preCite=null;
+    const bad=[failed?'画像'+failed+'枚':'',cfail?'引用':''].filter(Boolean).join('と');
+    go('detail',did,bad?{t:'日記は保存しましたが、'+bad+'は保存できませんでした'}:{ok:1,t:'保存しました'});
   }},
   h('h2',{},d?'日記を編集':'日記を書く'),
   h('label',{},'日にち（過去もOK）'),f.d=h('input',{type:'date',required:'',value:d?.diary_date||pre||today()}),
@@ -242,6 +276,7 @@ function editView(d){
   h('label',{},'💡 今日気づいたこと（任意）'),f.l=h('textarea',{rows:3,maxlength:1000,value:d?.learn||''}),
   h('label',{},'🎯 次に活かしたいこと（任意）'),f.n=h('textarea',{rows:3,maxlength:1000,value:d?.next_action||''}),
   h('label',{},'📷 画像（10枚まで・自動で縮小されます）'),pick,th,
+  h('label',{},'📎 日記を引用（他の人の公開日記・自分の過去の日記）'),cch,cq,sel,
   h('label',{},'公開設定'),
   f.v=h('select',{value:d?.visibility||'private'},h('option',{value:'private'},'非公開（自分だけ）'),h('option',{value:'public'},'公開（みんなが読める）')),
   eb,
@@ -292,7 +327,7 @@ async function calView(){
   const all=await prepLite(data),by={};
   all.forEach(d=>{(by[d.diary_date]=by[d.diary_date]||[]).push(d)});
   const tabs=h('div',{class:'row',style:'margin-top:0'},[['year','年'],['month','月'],['week','週'],['day','日']].map(([k,l])=>h('button',{class:cs.mode===k?'pri':'',onclick:()=>{cs.mode=k;render()}},l)));
-  const write=k=>h('button',{onclick:()=>{pre=k;go('edit')}},'✏️ この日に書く');
+  const write=k=>h('button',{onclick:()=>{pre=k;preCite=null;go('edit')}},'✏️ この日に書く');
   const cards=k=>(by[k]||[]).length?by[k].map(d=>card(d)):[h('p',{class:'mu'},'この日の日記はありません')];
   let out;
   if(cs.mode==='year'){
@@ -323,7 +358,7 @@ async function calView(){
     for(let i=0;i<7;i++){
       const k=shift(start,i),list2=by[k]||[],av=avgMood(list2);
       out.push(h('div',{class:'card'},
-        h('div',{class:'row',style:'margin-top:0;align-items:center'},h('b',{},fd(k)+'（'+'日月火水木金土'[i]+'）'),av?h('span',{},av[1]):null,h('button',{onclick:()=>{pre=k;go('edit')}},'＋')),
+        h('div',{class:'row',style:'margin-top:0;align-items:center'},h('b',{},fd(k)+'（'+'日月火水木金土'[i]+'）'),av?h('span',{},av[1]):null,h('button',{onclick:()=>{pre=k;preCite=null;go('edit')}},'＋')),
         ...list2.map(d=>h('div',{class:'lk',onclick:()=>go('detail',d.id)},'・'+(d.title||'（無題）')))));
     }
   }else{
@@ -337,7 +372,7 @@ async function calView(){
 async function body(){
   if(view==='profile')return profView();
   if(view==='cal')return calView();
-  if(view==='edit')return editView(vid?await one(vid):null);
+  if(view==='edit')return editView(vid?await one(vid):null,await loadCands());
   if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
   if(view==='mine'){
     const {data,error}=await sb.from('diaries').select('*').eq('user_id',me.id).order('diary_date',{ascending:false}).order('posted_at',{ascending:false});
