@@ -12,23 +12,35 @@
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 system-ui,-apple-system,"Hiragino Sans",sans-serif}
 main{max-width:640px;margin:0 auto;padding:14px}
 header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
-.card{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:14px 16px;margin:12px 0}
+.nv{display:flex;gap:6px;flex-wrap:wrap}
+.card{background:var(--cd);border:1px solid var(--bd);border-radius:12px;padding:12px 16px;margin:12px 0}
 label{display:block;margin:12px 0 2px;color:var(--mu);font-size:13px}
-input,textarea{width:100%;font:inherit;background:var(--cd);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px}
-button{font:inherit;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:8px;padding:8px 14px}
+input,textarea,select{width:100%;font:inherit;background:var(--cd);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:9px}
+button{font:inherit;border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:8px;padding:6px 12px}
 button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
-a{color:var(--ac)}
+a{color:var(--ac)}h3{margin:4px 0}
 .err{color:#c0392b;margin-top:10px}.ok{color:var(--ac);margin-top:10px}.mu{color:var(--mu);font-size:13px}
+.lk{cursor:pointer}
+.clamp{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.body{white-space:pre-wrap;word-break:break-word}
+.ins{border-left:3px solid #f2b84b;padding:4px 10px;margin:8px 0;white-space:pre-wrap}
+.mood{display:flex;gap:6px;flex-wrap:wrap}.mood button{font-size:22px;padding:4px 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
 </head>
 <body>
 <main id="app">読み込み中…</main>
 <script>
 const sb=supabase.createClient('https://bscknympbruzwmkpgfeo.supabase.co','sb_publishable_i6rxHTA-VzZ967qs7L87tQ_Oj1_AhNn');
-const h=(t,p={},...c)=>{const e=document.createElement(t);for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on'))e.addEventListener(k.slice(2),p[k]);else if(k==='value')e.value=p[k];else e.setAttribute(k,p[k])}e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
-let me=null,prof=null,view='home',mode='login',msg=null;
+const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on')){if(p[k])e.addEventListener(k.slice(2),p[k])}else if(k==='value')v=p[k];else e.setAttribute(k,p[k])}e.append(...c.flat().filter(x=>x!=null&&x!==false));if(v!==undefined)e.value=v;return e};
+const MOODS=[[5,'😄','最高'],[4,'🙂','良い'],[3,'😐','普通'],[2,'😟','いまいち'],[1,'😣','つらい']];
+const fd=s=>{const[a,b,c]=s.split('-');return a+'年'+(+b)+'月'+(+c)+'日'};
+const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
+let me=null,prof=null,view='home',vid=null,mode='login',msg=null;
 const app=document.getElementById('app');
 const note=()=>msg&&h('div',{class:msg.ok?'ok':'err'},msg.t);
+const go=(v,id,m)=>{view=v;vid=id||null;msg=m||null;render();scrollTo(0,0)};
 
 function authView(){
   const su=mode==='signup',f={};
@@ -56,12 +68,68 @@ function authView(){
   return [h('h1',{},'🌱 LoreLeaf'),h('p',{class:'mu'},'経験を、知識へ。'),form];
 }
 
-const hdr=()=>h('header',{},h('b',{},'🌱 LoreLeaf'),h('span',{},
-  h('button',{onclick:()=>{view='home';msg=null;render()}},'ホーム'),' ',
-  h('button',{onclick:()=>{view='profile';msg=null;render()}},prof?.handle_name||'プロフィール'),' ',
+const nav=(v,l)=>h('button',{class:view===v?'pri':'',onclick:()=>go(v)},l);
+const hdr=()=>h('header',{},h('b',{},'🌱 LoreLeaf'),h('span',{class:'nv'},
+  nav('home','ホーム'),nav('mine','マイ日記'),nav('edit','✏️ 書く'),nav('profile',prof?.handle_name||'プロフィール'),
   h('button',{onclick:()=>sb.auth.signOut()},'ログアウト')));
 
-const homeView=()=>h('div',{class:'card'},h('h2',{},'ようこそ、'+(prof?.handle_name||'')+' さん'),h('p',{class:'mu'},'ここにタイムラインが入ります（次のステップで実装）。'));
+function card(d,det){
+  const m=MOODS.find(x=>x[0]===d.mood);
+  const meta=[['天気',d.weather],['体調',d.condition],['服装',d.clothing],['場所',d.place]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join(' ／ ');
+  const el=h('div',{class:'card'+(det?'':' lk'),onclick:det?null:()=>go('detail',d.id)},
+    h('div',{class:'mu'},'📅 '+fd(d.diary_date)+'　👤 '+(d.profiles?.handle_name||'')+(d.visibility==='private'?'　🔒非公開':'')),
+    h('h3',{},(m?m[1]+' ':'')+(d.title||'（無題）')),
+    meta&&h('small',{class:'mu'},meta),
+    d.body&&h('div',{class:'body'+(det?'':' clamp')},d.body),
+    d.learn&&h('div',{class:'ins'},h('small',{class:'mu'},'💡 今日気づいたこと'),h('br'),d.learn),
+    d.next_action&&h('div',{class:'ins'},h('small',{class:'mu'},'🎯 次に活かしたいこと'),h('br'),d.next_action));
+  if(det){
+    el.append(h('small',{class:'mu'},'投稿: '+new Date(d.posted_at).toLocaleString('ja-JP')+(m?'　気分: '+m[2]:'')));
+    if(d.user_id===me.id)el.append(h('div',{class:'row'},
+      h('button',{onclick:()=>go('edit',d.id)},'✏️ 編集'),
+      h('button',{onclick:async()=>{
+        if(!confirm('この日記を削除しますか？'))return;
+        const {error}=await sb.from('diaries').delete().eq('id',d.id);
+        if(error){msg={t:error.message};render()}else go('mine',null,{ok:1,t:'削除しました'});
+      }},'🗑 削除')));
+  }
+  return el;
+}
+const list=a=>a&&a.length?a.map(d=>card(d)):[h('p',{class:'mu'},'まだ日記がありません。')];
+const SEL='*,profiles(handle_name)';
+const one=async id=>(await sb.from('diaries').select(SEL).eq('id',id).maybeSingle()).data;
+const dl=(id,a)=>h('datalist',{id},a.map(x=>h('option',{value:x})));
+
+function editView(d){
+  if(d&&d.user_id!==me.id)return h('p',{class:'err'},'この日記は編集できません');
+  const f={};let mood=d?.mood||0;
+  const mrow=h('div',{class:'mood'});
+  const dm=()=>mrow.replaceChildren(...MOODS.map(([n,e,l])=>h('button',{type:'button',class:mood===n?'pri':'',title:l,onclick:()=>{mood=mood===n?0:n;dm()}},e)));
+  dm();
+  const fld=(l,k,opts,v)=>h('div',{},h('label',{},l),f[k]=h('input',{value:v||'',list:'dl_'+k,maxlength:60}),dl('dl_'+k,opts));
+  return h('form',{class:'card',onsubmit:async e=>{
+    e.preventDefault();
+    const v=k=>f[k].value.trim()||null;
+    const row={diary_date:f.d.value,title:v('t'),weather:v('w'),condition:v('c'),clothing:v('o'),place:v('p'),body:f.b.value||null,visibility:f.v.value,mood:mood||null,learn:v('l'),next_action:v('n')};
+    const q=d?sb.from('diaries').update(row).eq('id',d.id).select().single():sb.from('diaries').insert({...row,user_id:me.id}).select().single();
+    const {data,error}=await q;
+    if(error){msg={t:error.message};render();return}
+    go('detail',data.id,{ok:1,t:'保存しました'});
+  }},
+  h('h2',{},d?'日記を編集':'日記を書く'),
+  h('label',{},'日にち（過去もOK）'),f.d=h('input',{type:'date',required:'',value:d?.diary_date||today()}),
+  h('label',{},'今日の気分（任意）'),mrow,
+  h('label',{},'タイトル（任意）'),f.t=h('input',{value:d?.title||'',maxlength:100}),
+  h('div',{class:'g2'},fld('天気','w',['晴れ','曇り','雨','雪','その他'],d?.weather),fld('体調','c',['良好','普通','不調'],d?.condition)),
+  h('div',{class:'g2'},fld('服装','o',[],d?.clothing),fld('場所','p',[],d?.place)),
+  h('label',{},'本文（空でもOK・10000字まで）'),f.b=h('textarea',{rows:9,maxlength:10000,value:d?.body||''}),
+  h('label',{},'💡 今日気づいたこと（任意）'),f.l=h('textarea',{rows:3,maxlength:1000,value:d?.learn||''}),
+  h('label',{},'🎯 次に活かしたいこと（任意）'),f.n=h('textarea',{rows:3,maxlength:1000,value:d?.next_action||''}),
+  h('label',{},'公開設定'),
+  f.v=h('select',{value:d?.visibility||'private'},h('option',{value:'private'},'非公開（自分だけ）'),h('option',{value:'public'},'公開（みんなが読める）')),
+  note(),
+  h('div',{class:'row'},h('button',{class:'pri'},'保存'),h('button',{type:'button',onclick:()=>go(d?'detail':'home',d?.id)},'キャンセル')));
+}
 
 function profView(){
   const f={};
@@ -91,21 +159,32 @@ function profView(){
     note());
 }
 
+async function body(){
+  if(view==='profile')return profView();
+  if(view==='edit')return editView(vid?await one(vid):null);
+  if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
+  if(view==='mine'){
+    const {data}=await sb.from('diaries').select(SEL).eq('user_id',me.id).order('diary_date',{ascending:false}).order('posted_at',{ascending:false});
+    return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(data)];
+  }
+  const {data}=await sb.from('diaries').select(SEL).eq('visibility','public').order('posted_at',{ascending:false}).limit(50);
+  return [h('div',{class:'mu'},'みんなの公開日記'),...list(data)];
+}
+
 async function render(){
   let nodes;
   if(!me)nodes=authView();
   else{
     if(!prof){const {data}=await sb.from('profiles').select('*').eq('id',me.id).single();prof=data}
-    nodes=[hdr(),view==='profile'?profView():homeView()];
+    nodes=[hdr(),...[await body()].flat()];
   }
   app.replaceChildren(...[nodes].flat());
 }
 sb.auth.onAuthStateChange((ev,s)=>{
   const u=s?.user||null;
-  if((u?.id)!==(me?.id)){me=u;prof=null;view='home'}
-  setTimeout(render,0);
+  if((u?.id)!==(me?.id)){me=u;prof=null;view='home';vid=null;msg=null;setTimeout(render,0)}
 });
-sb.auth.getSession().then(({data})=>{me=data.session?.user||null;render()});
+sb.auth.getSession().then(({data})=>{if(!me){me=data.session?.user||null}render()});
 </script>
 </body>
 </html>
