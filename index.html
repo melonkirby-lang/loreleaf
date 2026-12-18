@@ -49,15 +49,51 @@ button:disabled{opacity:.6}
 <body>
 <main id="app">読み込み中…</main>
 <script>
-const sb=supabase.createClient('https://bscknympbruzwmkpgfeo.supabase.co','sb_publishable_i6rxHTA-VzZ967qs7L87tQ_Oj1_AhNn');
+if(typeof supabase==='undefined'){document.getElementById('app').textContent='読み込みに失敗しました（通信状況を確認して、再読み込みしてください）';throw new Error('supabase library not loaded')}
+// ▼ 利用規約に表示される運営者情報（ここを書き換えてください）
+const OPERATOR='（運営者名をここに入力）';
+const CONTACT='（連絡先メールアドレスをここに入力）';
+const sb=supabase.createClient('https://bscknympbruzwmkpgfeo.supabase.co','sb_publishable_i6rxHTA-VzZ967qs7L87tQ_Oj1_AhNn',{auth:{lock:(n,t,fn)=>fn()}});
 const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p){if(k==='class')e.className=p[k];else if(k.startsWith('on')){if(p[k])e.addEventListener(k.slice(2),p[k])}else if(k==='value')v=p[k];else if(p[k]!=null&&p[k]!==false)e.setAttribute(k,p[k])}e.append(...c.flat().filter(x=>x!=null&&x!==false));if(v!==undefined)e.value=v;return e};
 const MOODS=[[5,'😄','最高','#f2b84b'],[4,'🙂','良い','#8fcf8a'],[3,'😐','普通','#c3ccc6'],[2,'😟','いまいち','#8aa7d6'],[1,'😣','つらい','#a98bd1']];
 const fd=s=>{const[a,b,c]=s.split('-');return a+'年'+(+b)+'月'+(+c)+'日'};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
-let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,preCite=null,cs={mode:'month',ym:null,day:null};
+let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,preCite=null,termsOpen=false,cs={mode:'month',ym:null,day:null};
 const app=document.getElementById('app');
+const showErr=e=>{app.replaceChildren(h('div',{class:'card'},h('h3',{},'エラーが発生しました'),h('p',{class:'err'},String((e&&e.message)||e)),h('button',{onclick:()=>location.reload()},'再読み込み')))};
+window.addEventListener('unhandledrejection',ev=>showErr(ev.reason));
+window.addEventListener('error',ev=>showErr(ev.error||ev.message));
+setTimeout(()=>{if(app.textContent==='読み込み中…')app.replaceChildren(h('p',{class:'mu'},'読み込みに時間がかかっています。通信状況を確認して、再読み込みしてください。'),h('button',{onclick:()=>location.reload()},'再読み込み'))},15000);
 const note=()=>msg&&h('div',{class:msg.ok?'ok':'err'},msg.t);
 const go=(v,id,m)=>{view=v;vid=id||null;msg=m||null;render();scrollTo(0,0)};
+
+const avUrl=p=>p?sb.storage.from('avatars').getPublicUrl(p).data.publicUrl:null;
+const av=(pf,size)=>{
+  pf=pf||{};const u=avUrl(pf.icon_path),z=(size||24)+'px';
+  return u?h('img',{src:u,alt:'',style:'width:'+z+';height:'+z+';border-radius:50%;object-fit:cover;vertical-align:middle'})
+    :h('span',{style:'display:inline-flex;align-items:center;justify-content:center;width:'+z+';height:'+z+';border-radius:50%;background:var(--ac);color:#fff;font-size:'+Math.round((size||24)*0.5)+'px;vertical-align:middle'},(pf.handle_name||'?').slice(0,1));
+};
+const sq=f=>new Promise((r,j)=>{const i=new Image();i.onerror=j;i.onload=()=>{const s=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,256,256);c.toBlob(r,'image/jpeg',.85)};i.src=URL.createObjectURL(f)});
+const openTerms=e=>{e.preventDefault();termsOpen=true;render();scrollTo(0,0)};
+const TERMS=[
+['第1条（適用）','本規約は、LoreLeaf（以下「本サービス」）の利用条件を定めるものです。利用者は、本規約に同意したうえで本サービスを利用するものとします。'],
+['第2条（サービス内容）','本サービスは、利用者が自分の経験を日記として記録し、他の利用者と共有し、ハンコや引用を通じて交流するためのサービスです。本サービスは試験運用中であり、予告なく機能の変更・追加・停止を行うことがあります。'],
+['第3条（アカウント）','1. 登録にはメールアドレスとハンドルネームが必要です。本名の登録は不要です。\n2. 登録情報は正確に入力してください。\n3. パスワードは利用者自身の責任で管理してください。第三者によるアカウントの利用について、運営者は責任を負いません。\n4. 未成年の方は、保護者の同意を得て利用してください。'],
+['第4条（公開設定と投稿内容）','1. 日記は「公開」「非公開」を選べます。公開した日記は、他の利用者が閲覧し、ハンコを押し、引用することができます。\n2. 非公開の日記は、投稿者本人のみが閲覧できます。\n3. 投稿内容の著作権は投稿者に帰属します。ただし投稿者は、公開した日記を本サービス内で表示・引用するために必要な範囲で、運営者および他の利用者が利用することを許諾するものとします。'],
+['第5条（引用）','1. 引用は、公開されている他者の日記、または自分の日記に対して行えます。\n2. 引用元の投稿者名は必ず表示されます。引用元の文章や画像を、無断で自分の投稿として転載してはいけません。\n3. 引用元が削除または非公開にされた場合、引用先には引用元の内容が表示されなくなります。'],
+['第6条（禁止事項）','次の行為を禁止します。\n(1) 法令または公序良俗に反する行為\n(2) 他者の著作権、肖像権、プライバシーその他の権利を侵害する投稿\n(3) 他者への誹謗中傷、嫌がらせ、差別的な表現\n(4) 個人を特定できる情報（氏名・住所・連絡先など）を、本人の同意なく投稿すること\n(5) 暴力的、性的に露骨、その他他の利用者に著しい不快感を与える内容\n(6) 虚偽の情報の流布、なりすまし\n(7) 宣伝・勧誘、スパム行為\n(8) 本サービスの運営を妨げる行為、不正アクセス\n(9) その他、運営者が不適切と判断する行為'],
+['第7条（投稿の削除・利用停止）','運営者は、禁止事項に該当する、またはそのおそれがあると判断した投稿を、事前の通知なく削除し、当該利用者のアカウントを停止することがあります。'],
+['第8条（退会）','利用者は、運営者への連絡により退会できます。退会の際は、アカウントに紐づく日記・画像などのデータを削除します。'],
+['第9条（免責）','1. 運営者は、本サービスの内容の正確性、安全性、継続性を保証しません。\n2. 利用者間のトラブルは、当事者間で解決してください。\n3. システム障害やデータの消失により利用者に生じた損害について、運営者は、故意または重過失がある場合を除き、責任を負いません。\n4. 本サービスは個人が運営するものです。'],
+['第10条（規約の変更）','運営者は、必要に応じて本規約を変更できます。変更後に本サービスを利用した場合、変更に同意したものとみなします。'],
+['第11条（準拠法）','本規約は日本法に準拠します。'],
+['プライバシーポリシー','1. 取得する情報：メールアドレス、ハンドルネーム、自己紹介、アイコン画像、日記・画像などの投稿内容、ハンコと引用の記録。\n2. 利用目的：本サービスの提供・運営、ログインと本人確認、お問い合わせへの対応、不正利用の防止。\n3. 第三者提供：法令に基づく場合を除き、本人の同意なく第三者に提供しません。\n4. 外部サービス：データの保存と認証にSupabase、ページの配信にGitHub Pagesを利用しており、これらのサービス上でデータが保管・処理されます。\n5. 公開される情報：ハンドルネーム、自己紹介、アイコン、公開した日記は、他の利用者に表示されます。\n6. 開示・訂正・削除：ご自身の情報の開示・訂正・削除は、下記の連絡先までご連絡ください。'],
+['運営者・連絡先','運営者：'+OPERATOR+'\n連絡先：'+CONTACT]
+];
+const termsView=()=>h('div',{},
+  h('button',{onclick:()=>{termsOpen=false;render();scrollTo(0,0)}},'← 戻る'),
+  h('div',{class:'card'},h('h2',{},'利用規約・プライバシーポリシー'),h('p',{class:'mu'},'最終更新：2026年12月'),
+    ...TERMS.flatMap(([t,x])=>[h('h3',{},t),h('p',{class:'body'},x)])));
 
 function authView(){
   const su=mode==='signup',f={};
@@ -65,7 +101,7 @@ function authView(){
     e.preventDefault();msg=null;
     const email=f.e.value.trim(),password=f.p.value;
     if(su){
-      const {data,error}=await sb.auth.signUp({email,password,options:{data:{handle_name:f.h.value.trim()}}});
+      const {data,error}=await sb.auth.signUp({email,password,options:{data:{handle_name:f.h.value.trim(),terms_agreed_at:new Date().toISOString()}}});
       if(error)msg={t:/Database error/i.test(error.message)?'そのハンドルネームは使われています。':/rate limit/i.test(error.message)?'短時間に送りすぎです。しばらく待ってください。':error.message};
       else if(!data.session){msg={ok:1,t:'確認メールを送りました。メールのリンクを開いてからログインしてください。'};mode='login'}
     }else{
@@ -79,9 +115,11 @@ function authView(){
   su&&(f.h=h('input',{required:'',maxlength:30})),
   h('label',{},'メールアドレス'),f.e=h('input',{type:'email',required:''}),
   h('label',{},'パスワード（8文字以上）'),f.p=h('input',{type:'password',required:'',minlength:8}),
+  su&&h('label',{style:'display:flex;gap:8px;align-items:center;color:var(--tx);font-size:14px'},h('input',{type:'checkbox',required:'',style:'width:auto'}),h('span',{},h('a',{href:'#',onclick:openTerms},'利用規約・プライバシーポリシー'),'に同意する')),
   h('p',{},h('button',{class:'pri'},su?'登録する':'ログイン')),
   note(),
-  h('p',{class:'mu'},su?'登録済みの方は ':'はじめての方は ',h('a',{href:'#',onclick:e=>{e.preventDefault();mode=su?'login':'signup';msg=null;render()}},su?'ログイン':'会員登録')));
+  h('p',{class:'mu'},su?'登録済みの方は ':'はじめての方は ',h('a',{href:'#',onclick:e=>{e.preventDefault();mode=su?'login':'signup';msg=null;render()}},su?'ログイン':'会員登録')),
+  h('p',{class:'mu'},h('a',{href:'#',onclick:openTerms},'利用規約・プライバシーポリシー')));
   return [h('h1',{},'🌱 LoreLeaf'),h('p',{class:'mu'},'経験を、知識へ。'),form];
 }
 
@@ -121,7 +159,7 @@ function card(d,det){
   const meta=[['天気',d.weather],['体調',d.condition],['服装',d.clothing],['場所',d.place]].filter(x=>x[1]).map(x=>x[0]+': '+x[1]).join(' ／ ');
   const el=h('div',{class:'card'+(det?'':' lk'),onclick:det?null:()=>go('detail',d.id)},
     d.visibility==='public'&&stampBox(d,det),
-    h('div',{class:'mu'},'📅 '+fd(d.diary_date)+'　👤 '+(d.profiles?.handle_name||'')+(d.visibility==='private'?'　🔒非公開':'')),
+    h('div',{class:'mu'},'📅 '+fd(d.diary_date)+'　',h('span',{class:'lk',onclick:ev=>{ev.stopPropagation();go(d.user_id===me.id?'profile':'user',d.user_id)}},av(d.profiles,22),' '+(d.profiles?.handle_name||'')),d.visibility==='private'?'　🔒非公開':''),
     h('h3',{},(m?m[1]+' ':'')+(d.title||'（無題）')),
     meta&&h('small',{class:'mu'},meta),
     d.images&&d.images.length?h('div',{class:'imgs'+(det?' big':'')},d.images.map(i=>h('a',{href:i.url,target:'_blank',onclick:ev=>ev.stopPropagation()},h('img',{src:i.url,alt:'',loading:'lazy'})))):null,
@@ -149,9 +187,9 @@ const withNames=async a=>{
   a=a||[];
   const ids=[...new Set(a.map(d=>d.user_id))];
   if(ids.length){
-    const {data}=await sb.from('profiles').select('id,handle_name').in('id',ids);
-    const m=Object.fromEntries((data||[]).map(p=>[p.id,p.handle_name]));
-    a.forEach(d=>{d.profiles={handle_name:m[d.user_id]||''}});
+    const {data}=await sb.from('profiles').select('id,handle_name,icon_path').in('id',ids);
+    const m=Object.fromEntries((data||[]).map(p=>[p.id,p]));
+    a.forEach(d=>{d.profiles={handle_name:m[d.user_id]?.handle_name||'',icon_path:m[d.user_id]?.icon_path||null}});
   }
   return a;
 };
@@ -187,8 +225,18 @@ const loadCands=async()=>{
   const {data}=await sb.from('diaries').select('id,title,diary_date,user_id,visibility').order('posted_at',{ascending:false}).limit(300);
   return withNames(data||[]);
 };
-const prepLite=async a=>withCites(await withStamps(await withNames(a)));
-const prep=async a=>withImages(await prepLite(a));
+const safe=async(fn,a)=>{try{return await fn(a)}catch(e){console.error(e);return a}};
+const prepLite=async a=>{
+  a=await safe(withNames,a||[]);
+  a=await safe(withStamps,a);a.forEach(d=>{d.stamps=d.stamps||[];d.sn=d.sn||{}});
+  a=await safe(withCites,a);a.forEach(d=>{d.cites=d.cites||[]});
+  return a;
+};
+const prep=async a=>{
+  a=await prepLite(a);
+  a=await safe(withImages,a);a.forEach(d=>{d.images=d.images||[]});
+  return a;
+};
 const shrink=f=>new Promise((r,j)=>{const i=new Image();i.onerror=j;i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(r,'image/jpeg',.85)};i.src=URL.createObjectURL(f)});
 const one=async id=>{
   const {data,error}=await sb.from('diaries').select('*').eq('id',id).maybeSingle();
@@ -285,7 +333,27 @@ function editView(d,cands=[]){
 
 function profView(){
   const f={};
-  return h('div',{},
+  const pf=h('input',{type:'file',accept:'image/*',onchange:async ev=>{
+    const file=ev.target.files[0];if(!file)return;
+    try{
+      const b=await sq(file);
+      const path=me.id+'/'+Date.now()+'.jpg';
+      const up=await sb.storage.from('avatars').upload(path,b,{contentType:'image/jpeg'});
+      if(up.error)throw up.error;
+      const {error}=await sb.from('profiles').update({icon_path:path}).eq('id',me.id);
+      if(error)throw error;
+      if(prof.icon_path)await sb.storage.from('avatars').remove([prof.icon_path]);
+      prof={...prof,icon_path:path};msg={ok:1,t:'アイコンを変更しました'};
+    }catch(e){msg={t:'アイコンを保存できませんでした：'+(e.message||e)}}
+    render();
+  }});
+  const avCard=h('div',{class:'card'},h('h2',{},'アイコン'),av(prof,80),h('div',{class:'row'},pf,
+    prof?.icon_path?h('button',{onclick:async()=>{
+      const {error}=await sb.from('profiles').update({icon_path:null}).eq('id',me.id);
+      if(!error){await sb.storage.from('avatars').remove([prof.icon_path]);prof={...prof,icon_path:null};msg={ok:1,t:'アイコンを削除しました'}}else msg={t:error.message};
+      render();
+    }},'アイコンを削除'):null));
+  return h('div',{},avCard,
     h('form',{class:'card',onsubmit:async e=>{
       e.preventDefault();
       const handle_name=f.h.value.trim(),bio=f.b.value.trim();
@@ -308,7 +376,8 @@ function profView(){
       h('h2',{},'パスワード変更'),
       f.w=h('input',{type:'password',minlength:8,required:'',placeholder:'新しいパスワード（8文字以上）'}),
       h('p',{},h('button',{},'変更する'))),
-    note());
+    note(),
+    h('p',{class:'mu'},h('a',{href:'#',onclick:openTerms},'利用規約・プライバシーポリシー')));
 }
 
 const pad=n=>String(n).padStart(2,'0');
@@ -334,18 +403,18 @@ async function calView(){
     const y=+cs.ym.slice(0,4);
     out=[navRow(y+'年',()=>{cs.ym=(y-1)+'-01';render()},()=>{cs.ym=(y+1)+'-01';render()}),
       h('div',{class:'yg'},Array.from({length:12},(_,i)=>{
-        const m=i+1,first=new Date(y,i,1).getDay(),n=new Date(y,m,0).getDate(),sq=[];
-        for(let j=0;j<first;j++)sq.push(h('i'));
-        for(let j=1;j<=n;j++){const a=by[ds(y,m,j)]||[],av=avgMood(a);sq.push(h('span',{style:a.length?'background:'+(av?av[3]:'var(--ac)'):null}))}
-        return h('div',{class:'ym',onclick:()=>{cs.ym=y+'-'+pad(m);cs.mode='month';cs.day=null;render()}},h('small',{},m+'月'),h('div',{class:'mg'},sq));
+        const m=i+1,first=new Date(y,i,1).getDay(),n=new Date(y,m,0).getDate(),sq2=[];
+        for(let j=0;j<first;j++)sq2.push(h('i'));
+        for(let j=1;j<=n;j++){const a=by[ds(y,m,j)]||[],av2=avgMood(a);sq2.push(h('span',{style:a.length?'background:'+(av2?av2[3]:'var(--ac)'):null}))}
+        return h('div',{class:'ym',onclick:()=>{cs.ym=y+'-'+pad(m);cs.mode='month';cs.day=null;render()}},h('small',{},m+'月'),h('div',{class:'mg'},sq2));
       })),legend()];
   }else if(cs.mode==='month'){
     const [y,m]=cs.ym.split('-').map(Number),first=new Date(y,m-1,1).getDay(),n=new Date(y,m,0).getDate();
     const cells=[...'日月火水木金土'].map(w=>h('small',{class:'mu'},w));
     for(let i=0;i<first;i++)cells.push(h('span'));
     for(let i=1;i<=n;i++){
-      const k=ds(y,m,i),a=by[k]||[],av=avgMood(a);
-      cells.push(h('button',{class:(a.length?'has':'')+(cs.day===k?' sel':''),style:av?'background:'+av[3]+';color:#23302a':null,title:av?av[1]+av[2]:null,onclick:()=>{cs.day=k;render()}},i));
+      const k=ds(y,m,i),a=by[k]||[],av2=avgMood(a);
+      cells.push(h('button',{class:(a.length?'has':'')+(cs.day===k?' sel':''),style:av2?'background:'+av2[3]+';color:#23302a':null,title:av2?av2[1]+av2[2]:null,onclick:()=>{cs.day=k;render()}},i));
     }
     const mm=all.filter(d=>d.mood&&d.diary_date.startsWith(cs.ym));
     out=[navRow(y+'年'+m+'月',()=>{cs.ym=shiftM(cs.ym,-1);cs.day=null;render()},()=>{cs.ym=shiftM(cs.ym,1);cs.day=null;render()}),
@@ -356,9 +425,9 @@ async function calView(){
     const base=cs.day||today(),[a,b,c]=base.split('-').map(Number),start=shift(base,-new Date(a,b-1,c).getDay());
     out=[navRow(fd(start)+' の週',()=>{cs.day=shift(base,-7);cs.ym=cs.day.slice(0,7);render()},()=>{cs.day=shift(base,7);cs.ym=cs.day.slice(0,7);render()})];
     for(let i=0;i<7;i++){
-      const k=shift(start,i),list2=by[k]||[],av=avgMood(list2);
+      const k=shift(start,i),list2=by[k]||[],av2=avgMood(list2);
       out.push(h('div',{class:'card'},
-        h('div',{class:'row',style:'margin-top:0;align-items:center'},h('b',{},fd(k)+'（'+'日月火水木金土'[i]+'）'),av?h('span',{},av[1]):null,h('button',{onclick:()=>{pre=k;preCite=null;go('edit')}},'＋')),
+        h('div',{class:'row',style:'margin-top:0;align-items:center'},h('b',{},fd(k)+'（'+'日月火水木金土'[i]+'）'),av2?h('span',{},av2[1]):null,h('button',{onclick:()=>{pre=k;preCite=null;go('edit')}},'＋')),
         ...list2.map(d=>h('div',{class:'lk',onclick:()=>go('detail',d.id)},'・'+(d.title||'（無題）')))));
     }
   }else{
@@ -372,6 +441,12 @@ async function calView(){
 async function body(){
   if(view==='profile')return profView();
   if(view==='cal')return calView();
+  if(view==='user'){
+    const {data:p}=await sb.from('profiles').select('id,handle_name,bio,icon_path').eq('id',vid).maybeSingle();
+    if(!p)return [h('p',{class:'mu'},'ユーザーが見つかりません')];
+    const {data}=await sb.from('diaries').select('*').eq('user_id',vid).eq('visibility','public').order('diary_date',{ascending:false});
+    return [h('div',{class:'card'},av(p,64),' ',h('b',{},p.handle_name),h('div',{class:'body'},p.bio||'')),h('div',{class:'mu'},'公開日記'),...list(await prep(data))];
+  }
   if(view==='edit')return editView(vid?await one(vid):null,await loadCands());
   if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
   if(view==='mine'){
@@ -384,20 +459,26 @@ async function body(){
   return [note(),h('div',{class:'mu'},'みんなの公開日記'),...list(await prep(data))];
 }
 
+let rid=0;
 async function render(){
-  let nodes;
-  if(!me)nodes=authView();
-  else{
-    if(!prof){const {data}=await sb.from('profiles').select('*').eq('id',me.id).single();prof=data}
-    nodes=[hdr(),...[await body()].flat()];
-  }
-  app.replaceChildren(...[nodes].flat());
+  const my=++rid;
+  try{
+    let nodes;
+    if(termsOpen)nodes=[termsView()];
+    else if(!me)nodes=authView();
+    else{
+      if(!prof){const {data}=await sb.from('profiles').select('*').eq('id',me.id).single();prof=data}
+      nodes=[hdr(),...[await body()].flat()];
+    }
+    if(my!==rid)return;
+    app.replaceChildren(...[nodes].flat());
+  }catch(e){if(my===rid)showErr(e)}
 }
 sb.auth.onAuthStateChange((ev,s)=>{
   const u=s?.user||null;
   if((u?.id)!==(me?.id)){me=u;prof=null;view='home';vid=null;msg=null;setTimeout(render,0)}
 });
-sb.auth.getSession().then(({data})=>{if(!me){me=data.session?.user||null}render()});
+sb.auth.getSession().then(({data})=>{if(!me){me=data.session?.user||null}render()}).catch(()=>render());
 </script>
 </body>
 </html>
