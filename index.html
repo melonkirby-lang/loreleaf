@@ -58,7 +58,7 @@ const h=(t,p={},...c)=>{const e=document.createElement(t);let v;for(const k in p
 const MOODS=[[5,'😄','最高','#f2b84b'],[4,'🙂','良い','#8fcf8a'],[3,'😐','普通','#c3ccc6'],[2,'😟','いまいち','#8aa7d6'],[1,'😣','つらい','#a98bd1']];
 const fd=s=>{const[a,b,c]=s.split('-');return a+'年'+(+b)+'月'+(+c)+'日'};
 const today=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
-let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,preCite=null,termsOpen=false,cs={mode:'month',ym:null,day:null};
+let me=null,prof=null,view='home',vid=null,mode='login',msg=null,pre=null,preCite=null,termsOpen=false,homeN=50,cs={mode:'month',ym:null,day:null};
 const app=document.getElementById('app');
 const showErr=e=>{app.replaceChildren(h('div',{class:'card'},h('h3',{},'エラーが発生しました'),h('p',{class:'err'},String((e&&e.message)||e)),h('button',{onclick:()=>location.reload()},'再読み込み')))};
 window.addEventListener('unhandledrejection',ev=>showErr(ev.reason));
@@ -82,18 +82,66 @@ const TERMS=[
 ['第4条（公開設定と投稿内容）','1. 日記は「公開」「非公開」を選べます。公開した日記は、他の利用者が閲覧し、ハンコを押し、引用することができます。\n2. 非公開の日記は、投稿者本人のみが閲覧できます。\n3. 投稿内容の著作権は投稿者に帰属します。ただし投稿者は、公開した日記を本サービス内で表示・引用するために必要な範囲で、運営者および他の利用者が利用することを許諾するものとします。'],
 ['第5条（引用）','1. 引用は、公開されている他者の日記、または自分の日記に対して行えます。\n2. 引用元の投稿者名は必ず表示されます。引用元の文章や画像を、無断で自分の投稿として転載してはいけません。\n3. 引用元が削除または非公開にされた場合、引用先には引用元の内容が表示されなくなります。'],
 ['第6条（禁止事項）','次の行為を禁止します。\n(1) 法令または公序良俗に反する行為\n(2) 他者の著作権、肖像権、プライバシーその他の権利を侵害する投稿\n(3) 他者への誹謗中傷、嫌がらせ、差別的な表現\n(4) 個人を特定できる情報（氏名・住所・連絡先など）を、本人の同意なく投稿すること\n(5) 暴力的、性的に露骨、その他他の利用者に著しい不快感を与える内容\n(6) 虚偽の情報の流布、なりすまし\n(7) 宣伝・勧誘、スパム行為\n(8) 本サービスの運営を妨げる行為、不正アクセス\n(9) その他、運営者が不適切と判断する行為'],
-['第7条（投稿の削除・利用停止）','運営者は、禁止事項に該当する、またはそのおそれがあると判断した投稿を、事前の通知なく削除し、当該利用者のアカウントを停止することがあります。'],
-['第8条（退会）','利用者は、運営者への連絡により退会できます。退会の際は、アカウントに紐づく日記・画像などのデータを削除します。'],
+['第7条（投稿の削除・利用停止）','運営者は、禁止事項に該当する、またはそのおそれがあると判断した投稿を、事前の通知なく削除し、当該利用者のアカウントを停止することがあります。利用者は、不適切な投稿やユーザーを運営者に通報できます。運営者は通報内容を確認のうえ対応しますが、すべての通報への対応を保証するものではありません。また、利用者は他のユーザーをブロックできます。'],
+['第8条（退会）','利用者は、プロフィール画面の「退会」から、いつでも退会できます。退会すると、アカウントに紐づく日記・画像・ハンコ・引用などのデータがすべて削除され、元に戻せません。'],
 ['第9条（免責）','1. 運営者は、本サービスの内容の正確性、安全性、継続性を保証しません。\n2. 利用者間のトラブルは、当事者間で解決してください。\n3. システム障害やデータの消失により利用者に生じた損害について、運営者は、故意または重過失がある場合を除き、責任を負いません。\n4. 本サービスは個人が運営するものです。'],
 ['第10条（規約の変更）','運営者は、必要に応じて本規約を変更できます。変更後に本サービスを利用した場合、変更に同意したものとみなします。'],
 ['第11条（準拠法）','本規約は日本法に準拠します。'],
-['プライバシーポリシー','1. 取得する情報：メールアドレス、ハンドルネーム、自己紹介、アイコン画像、日記・画像などの投稿内容、ハンコと引用の記録。\n2. 利用目的：本サービスの提供・運営、ログインと本人確認、お問い合わせへの対応、不正利用の防止。\n3. 第三者提供：法令に基づく場合を除き、本人の同意なく第三者に提供しません。\n4. 外部サービス：データの保存と認証にSupabase、ページの配信にGitHub Pagesを利用しており、これらのサービス上でデータが保管・処理されます。\n5. 公開される情報：ハンドルネーム、自己紹介、アイコン、公開した日記は、他の利用者に表示されます。\n6. 開示・訂正・削除：ご自身の情報の開示・訂正・削除は、下記の連絡先までご連絡ください。'],
+['プライバシーポリシー','1. 取得する情報：メールアドレス、ハンドルネーム、自己紹介、アイコン画像、日記・画像などの投稿内容、ハンコと引用の記録、通報とブロックの記録。\n2. 利用目的：本サービスの提供・運営、ログインと本人確認、お問い合わせへの対応、不正利用の防止。\n3. 第三者提供：法令に基づく場合を除き、本人の同意なく第三者に提供しません。\n4. 外部サービス：データの保存と認証にSupabase、ページの配信にGitHub Pagesを利用しており、これらのサービス上でデータが保管・処理されます。\n5. 公開される情報：ハンドルネーム、自己紹介、アイコン、公開した日記は、他の利用者に表示されます。\n6. 開示・訂正・削除：ご自身の情報の開示・訂正・削除は、下記の連絡先までご連絡ください。'],
 ['運営者・連絡先','運営者：'+OPERATOR+'\n連絡先：'+CONTACT]
 ];
 const termsView=()=>h('div',{},
   h('button',{onclick:()=>{termsOpen=false;render();scrollTo(0,0)}},'← 戻る'),
   h('div',{class:'card'},h('h2',{},'利用規約・プライバシーポリシー'),h('p',{class:'mu'},'最終更新：2026年12月'),
     ...TERMS.flatMap(([t,x])=>[h('h3',{},t),h('p',{class:'body'},x)])));
+
+const REASONS=[['spam','スパム・宣伝'],['abuse','誹謗中傷・嫌がらせ'],['privacy','個人情報・プライバシーの侵害'],['inappropriate','不適切な内容'],['other','その他']];
+const mkDone=rp=>res=>{
+  if(res===null)rp.replaceChildren(h('div',{class:'ok'},'通報を受け付けました。ご協力ありがとうございます。'));
+  else if(res==='cancel')rp.replaceChildren();
+  else rp.replaceChildren(h('div',{class:'err'},res));
+};
+function reportForm(t,done){
+  const f={};
+  return h('form',{class:'cite',onsubmit:async e=>{
+    e.preventDefault();
+    const {error}=await sb.from('reports').insert({reporter_id:me.id,diary_id:t.diary_id||null,target_user_id:t.target_user_id||null,reason:f.r.value,detail:f.d.value.trim()||null,snapshot:t.snapshot||null});
+    done(error?(error.code==='23505'?'この日記はすでに通報済みです。':error.message):null);
+  }},
+  h('b',{},'🚩 通報する'),
+  h('label',{},'理由'),f.r=h('select',{},...REASONS.map(([k,l])=>h('option',{value:k},l))),
+  h('label',{},'詳しい内容（任意）'),f.d=h('textarea',{rows:3,maxlength:1000}),
+  h('div',{class:'row'},h('button',{class:'pri'},'送信'),h('button',{type:'button',onclick:()=>done('cancel')},'やめる')));
+}
+async function blockUser(uid,name){
+  if(!confirm((name||'このユーザー')+'さんをブロックしますか？\nお互いの公開日記が見えなくなります。'))return;
+  const {error}=await sb.from('blocks').insert({blocker_id:me.id,blocked_id:uid});
+  if(error){msg={t:error.message};render();return}
+  go('home',null,{ok:1,t:(name||'ユーザー')+'さんをブロックしました'});
+}
+async function unblockUser(uid,to){
+  const {error}=await sb.from('blocks').delete().match({blocker_id:me.id,blocked_id:uid});
+  go(to||'profile',to==='user'?uid:null,error?{t:error.message}:{ok:1,t:'ブロックを解除しました'});
+}
+const loadBlocks=async()=>{
+  const {data}=await sb.from('blocks').select('blocked_id').eq('blocker_id',me.id);
+  const ids=(data||[]).map(r=>r.blocked_id);
+  if(!ids.length)return [];
+  const {data:p}=await sb.from('profiles').select('id,handle_name,icon_path').in('id',ids);
+  return p||[];
+};
+const seenHelp=()=>{try{return !!localStorage.getItem('ll_help')}catch(e){return false}};
+const helpCard=closable=>h('div',{class:'card'},
+  h('h2',{},'🌱 LoreLeafへようこそ'),
+  h('p',{},'LoreLeafは、経験を日記に残して、交流して、積み上げていく日記SNSです。'),
+  h('b',{},'はじめの3ステップ'),
+  h('ol',{},h('li',{},'プロフィールで、アイコンとハンドルネームを整える'),h('li',{},'日記を1件書く（過去の日付もOK。最初は「非公開」でも大丈夫です）'),h('li',{},'公開日記を読んで、ハンコを押したり、引用したりしてみる')),
+  h('b',{},'5つのハンコ'),
+  h('div',{class:'mu'},'🟢 役立った！（実用的）／ 📖 引用！（参考にしたい）／ 💡 勉強になった！ ／ 😊 共感！ ／ 👏 わかりやすい！'),
+  h('div',{class:'row'},
+    h('button',{class:'pri',onclick:()=>{pre=null;preCite=null;go('edit')}},'✏️ 日記を書く'),
+    h('button',{onclick:()=>go('profile')},'👤 プロフィール'),
+    closable?h('button',{onclick:()=>{try{localStorage.setItem('ll_help','1')}catch(e){}render()}},'閉じる'):null));
 
 function authView(){
   const su=mode==='signup',f={};
@@ -168,6 +216,7 @@ function card(d,det){
     d.learn&&h('div',{class:'ins'},h('small',{class:'mu'},'💡 今日気づいたこと'),h('br'),d.learn),
     d.next_action&&h('div',{class:'ins'},h('small',{class:'mu'},'🎯 次に活かしたいこと'),h('br'),d.next_action));
   if(det){
+    const rp=h('div');const rpDone=mkDone(rp);
     el.append(h('small',{class:'mu'},'投稿: '+new Date(d.posted_at).toLocaleString('ja-JP')+(m?'　気分: '+m[2]:'')));
     el.append(h('div',{class:'row'},
       h('button',{onclick:()=>{preCite={id:d.id,label:(d.user_id===me.id?'自分':(d.profiles?.handle_name||'')+'さん')+'の「'+(d.title||'無題')+'」'+fd(d.diary_date)};pre=null;go('edit')}},'📎 引用して書く'),
@@ -178,11 +227,13 @@ function card(d,det){
         if(d.images&&d.images.length)await sb.storage.from('diary-images').remove(d.images.map(i=>i.path));
         const {error}=await sb.from('diaries').delete().eq('id',d.id);
         if(error){msg={t:error.message};render()}else go('mine',null,{ok:1,t:'削除しました'});
-      }},'🗑 削除')]:[])));
+      }},'🗑 削除')]:[
+      h('button',{onclick:()=>rp.replaceChildren(reportForm({diary_id:d.id,target_user_id:d.user_id,snapshot:(d.title||'')+'\n'+(d.body||'').slice(0,300)},rpDone))},'🚩 通報'),
+      h('button',{onclick:()=>blockUser(d.user_id,d.profiles?.handle_name)},'🚫 ブロック')])),rp);
   }
   return el;
 }
-const list=a=>a&&a.length?a.map(d=>card(d)):[h('p',{class:'mu'},'まだ日記がありません。')];
+const list=(a,quiet)=>a&&a.length?a.map(d=>card(d)):[h('p',{class:'mu'},'まだ日記がありません。'),quiet?null:h('button',{class:'pri',onclick:()=>{pre=null;preCite=null;go('edit')}},'✏️ 最初の日記を書く')];
 const withNames=async a=>{
   a=a||[];
   const ids=[...new Set(a.map(d=>d.user_id))];
@@ -331,7 +382,7 @@ function editView(d,cands=[]){
   h('div',{class:'row'},saveBtn,h('button',{type:'button',onclick:()=>go(d?'detail':'home',d?.id)},'キャンセル')));
 }
 
-function profView(){
+function profView(blocks=[]){
   const f={};
   const pf=h('input',{type:'file',accept:'image/*',onchange:async ev=>{
     const file=ev.target.files[0];if(!file)return;
@@ -353,6 +404,24 @@ function profView(){
       if(!error){await sb.storage.from('avatars').remove([prof.icon_path]);prof={...prof,icon_path:null};msg={ok:1,t:'アイコンを削除しました'}}else msg={t:error.message};
       render();
     }},'アイコンを削除'):null));
+  const blkCard=blocks.length?h('div',{class:'card'},h('h2',{},'ブロック中のユーザー'),...blocks.map(b=>h('div',{class:'row',style:'align-items:center;margin-top:6px'},av(b,24),h('span',{},b.handle_name),h('button',{onclick:()=>unblockUser(b.id)},'解除')))):null;
+  const dq=h('input',{placeholder:'確認のため「退会する」と入力'});
+  const delCard=h('div',{class:'card'},h('h2',{},'退会'),
+    h('p',{class:'mu'},'日記・画像・ハンコ・引用など、アカウントのデータがすべて削除されます。元に戻せません。'),dq,
+    h('div',{class:'row'},h('button',{onclick:async()=>{
+      if(dq.value.trim()!=='退会する'){msg={t:'確認のため「退会する」と入力してください'};render();return}
+      if(!confirm('本当に退会しますか？この操作は取り消せません。'))return;
+      try{
+        const {data}=await sb.from('diary_images').select('storage_path').like('storage_path',me.id+'/%');
+        const paths=(data||[]).map(r=>r.storage_path);
+        if(paths.length)await sb.storage.from('diary-images').remove(paths);
+        if(prof?.icon_path)await sb.storage.from('avatars').remove([prof.icon_path]);
+        const {error}=await sb.rpc('delete_my_account');
+        if(error)throw error;
+        await sb.auth.signOut();
+        alert('退会しました。ご利用ありがとうございました。');
+      }catch(e){msg={t:'退会できませんでした：'+(e.message||e)};render()}
+    }},'退会する')));
   return h('div',{},avCard,
     h('form',{class:'card',onsubmit:async e=>{
       e.preventDefault();
@@ -376,8 +445,9 @@ function profView(){
       h('h2',{},'パスワード変更'),
       f.w=h('input',{type:'password',minlength:8,required:'',placeholder:'新しいパスワード（8文字以上）'}),
       h('p',{},h('button',{},'変更する'))),
-    note(),
-    h('p',{class:'mu'},h('a',{href:'#',onclick:openTerms},'利用規約・プライバシーポリシー')));
+    note(),blkCard,
+    h('p',{class:'mu'},h('a',{href:'#',onclick:e=>{e.preventDefault();go('help')}},'使い方を見る'),'　',h('a',{href:'#',onclick:openTerms},'利用規約・プライバシーポリシー')),
+    delCard);
 }
 
 const pad=n=>String(n).padStart(2,'0');
@@ -439,13 +509,19 @@ async function calView(){
 }
 
 async function body(){
-  if(view==='profile')return profView();
+  if(view==='profile')return profView(await loadBlocks());
+  if(view==='help')return [helpCard(false)];
   if(view==='cal')return calView();
   if(view==='user'){
     const {data:p}=await sb.from('profiles').select('id,handle_name,bio,icon_path').eq('id',vid).maybeSingle();
     if(!p)return [h('p',{class:'mu'},'ユーザーが見つかりません')];
     const {data}=await sb.from('diaries').select('*').eq('user_id',vid).eq('visibility','public').order('diary_date',{ascending:false});
-    return [h('div',{class:'card'},av(p,64),' ',h('b',{},p.handle_name),h('div',{class:'body'},p.bio||'')),h('div',{class:'mu'},'公開日記'),...list(await prep(data))];
+    const {data:bk}=await sb.from('blocks').select('blocked_id').eq('blocker_id',me.id).eq('blocked_id',vid).maybeSingle();
+    const rp=h('div'),rpDone=mkDone(rp);
+    const acts=h('div',{class:'row'},
+      bk?h('button',{onclick:()=>unblockUser(vid,'user')},'ブロックを解除'):h('button',{onclick:()=>blockUser(vid,p.handle_name)},'🚫 ブロック'),
+      h('button',{onclick:()=>rp.replaceChildren(reportForm({target_user_id:vid},rpDone))},'🚩 通報'));
+    return [note(),h('div',{class:'card'},av(p,64),' ',h('b',{},p.handle_name),h('div',{class:'body'},p.bio||''),acts,rp),h('div',{class:'mu'},bk?'ブロック中のため、日記は表示されません':'公開日記'),...list(await prep(data),true)];
   }
   if(view==='edit')return editView(vid?await one(vid):null,await loadCands());
   if(view==='detail'){const d=await one(vid);return [note(),d?card(d,true):h('p',{class:'mu'},'日記が見つかりません（削除済み、または非公開です）')]}
@@ -454,9 +530,9 @@ async function body(){
     if(error)msg={t:error.message};
     return [note(),h('div',{class:'mu'},'自分の日記（非公開を含む）'),...list(await prep(data))];
   }
-  const {data,error}=await sb.from('diaries').select('*').eq('visibility','public').order('posted_at',{ascending:false}).limit(50);
+  const {data,error}=await sb.from('diaries').select('*').eq('visibility','public').order('posted_at',{ascending:false}).limit(homeN);
   if(error)msg={t:error.message};
-  return [note(),h('div',{class:'mu'},'みんなの公開日記'),...list(await prep(data))];
+  return [note(),seenHelp()?null:helpCard(true),h('div',{class:'mu'},'みんなの公開日記'),...list(await prep(data)),(data||[]).length>=homeN?h('button',{onclick:()=>{homeN+=50;render()}},'もっと見る'):null];
 }
 
 let rid=0;
@@ -471,7 +547,7 @@ async function render(){
       nodes=[hdr(),...[await body()].flat()];
     }
     if(my!==rid)return;
-    app.replaceChildren(...[nodes].flat());
+    app.replaceChildren(...[nodes].flat().filter(Boolean));
   }catch(e){if(my===rid)showErr(e)}
 }
 sb.auth.onAuthStateChange((ev,s)=>{
