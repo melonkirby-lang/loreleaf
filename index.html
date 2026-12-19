@@ -556,5 +556,108 @@ sb.auth.onAuthStateChange((ev,s)=>{
 });
 sb.auth.getSession().then(({data})=>{if(!me){me=data.session?.user||null}render()}).catch(()=>render());
 </script>
+  <style>
+:root{--nav:#fbf9f2;--edge:rgba(111,138,122,.55);--ln:#6f8a7a;--cr:#e6e1d2;--sg:#dbe9df;--crease:rgba(111,138,122,.16)}
+@media(prefers-color-scheme:dark){:root{--nav:#1c2420;--edge:rgba(147,163,154,.5);--ln:#93a39a;--cr:#2c362f;--sg:#2f4a3c;--crease:rgba(147,163,154,.14)}}
+.card{position:relative;border:0;border-radius:0;clip-path:polygon(0 0,calc(100% - 22px) 0,100% 22px,100% 100%,0 100%)}
+.card::after{content:"";position:absolute;top:0;right:0;width:22px;height:22px;background:var(--cr);clip-path:polygon(0 0,100% 100%,0 100%)}
+main#app{padding:14px 14px calc(96px + env(safe-area-inset-bottom,0px))}
+main#app.edit{padding-top:var(--upPad,100px)}
+main#app.edit>header{display:none}
+main#app.edit::before{content:"下にスワイプすると、ナビが下に戻ります。";display:block;text-align:center;font-size:12px;color:var(--mu);margin-bottom:10px}
+header .nv button:not(:last-child){display:none}
+#gnav{position:fixed;left:50%;bottom:0;transform:translate(-50%,0);width:100%;max-width:480px;z-index:5;display:none;grid-template-columns:repeat(5,1fr);align-items:end;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));background-color:var(--nav);border-top:1px solid var(--edge);background-image:linear-gradient(112deg,transparent 49.6%,var(--crease) 50%,transparent 50.4%);transition:transform .55s cubic-bezier(.22,.8,.24,1),padding-bottom .55s cubic-bezier(.22,.8,.24,1)}
+#gnav.on{display:grid}
+#gnav.up{transform:translate(-50%,var(--ty,0px));padding-bottom:8px;box-shadow:0 1px 0 var(--edge)}
+#gnav button{background:none;border:0;border-radius:0;font-size:10.5px;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0;cursor:pointer}
+#gnav button:focus-visible{outline:2px solid var(--ln);outline-offset:2px;border-radius:8px}
+#gnav .gi{width:44px;height:30px;display:grid;place-items:center;border-radius:10px;transition:background .2s}
+#gnav svg{width:24px;height:24px;fill:none;stroke:var(--ln);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+#gnav svg .f{opacity:.5;stroke-width:1}
+#gnav [aria-current="page"]{color:var(--tx)}
+#gnav [aria-current="page"] .gi{background:var(--sg)}
+#gnav .gnib{position:absolute;left:50%;top:-24.5px;width:40px;height:56px;transform:translateX(-50%);transform-origin:50% var(--oy,40px);stroke:var(--edge);stroke-width:1;transition:transform .55s cubic-bezier(.22,.8,.24,1)}
+#gnav.up .gnib{transform:translateX(-50%) scaleY(-1)}
+.gnib .l{fill:var(--cr);stroke:none}
+.gnib .r{fill:var(--cd);stroke:none}
+#gnav .gnib .f{stroke:var(--ln);opacity:.6}
+#gnav .gnib .h{stroke:var(--ln);stroke-width:1.2}
+#gnav .write[aria-current="page"] .gnib .r{fill:var(--sg)}
+@media(prefers-reduced-motion:reduce){#gnav,#gnav .gnib,#gnav .gi{transition:none}}
+</style>
+<nav id="gnav" aria-label="メインナビゲーション"></nav>
+<script>
+(function(){
+if(typeof render!=='function'||typeof go!=='function')return;
+var TABS=[
+ {l:"ホーム",s:'<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/><path class="f" d="M12 4v7M4 11h16"/>'},
+ {l:"日記",s:'<path d="M3 6l9 2 9-2v12l-9 2-9-2z"/><path class="f" d="M12 8v12M21 14l-4.5 4.4"/>'},
+ {l:"書く",w:1,s:'<path class="l" d="M14 54h6V2L7 24z"/><path class="r" d="M20 54h6l7-30L20 2z"/><path d="M14 54h12l7-30L20 2 7 24z"/><path class="f" d="M20 2v31M20 43v11M14 54l6-11M26 54l-6-11"/><path class="h" d="M20 43l3-5-3-5-3 5z"/>'},
+ {l:"カレンダー",s:'<rect x="4" y="5" width="16" height="15" rx="1"/><path d="M4 10h16M8 3v4M16 3v4"/><path class="f" d="M15 20v-5h5"/>'},
+ {l:"マイページ",s:'<path d="M12 4l3.5 2v4L12 12l-3.5-2V6z"/><path d="M5 20l2-5h10l2 5z"/><path class="f" d="M12 15v5"/>'}
+];
+var GO=['home','mine','edit','cal','profile'],TAB_OF={home:0,mine:1,edit:2,cal:3,profile:4};
+var gnav=document.getElementById('gnav');
+gnav.innerHTML=TABS.map(function(x,i){
+  var face=x.w?'<svg class="gnib" viewBox="0 0 40 56" aria-hidden="true">'+x.s+'</svg><span class="gi"></span>'
+   :'<span class="gi"><svg viewBox="0 0 24 24" aria-hidden="true">'+x.s+'</svg></span>';
+  return '<button type="button" data-i="'+i+'"'+(x.w?' class="write"':'')+'>'+face+'<span>'+x.l+'</span></button>';
+}).join('');
+var lastTab=0,lv='home',lvid=null,efrom='home',efid=null,wasEdit=false,dirty=false;
+function inset(side){
+  var e=document.createElement('div');
+  e.style.cssText='position:fixed;visibility:hidden;width:0;'+side+':0;height:env(safe-area-inset-'+side+',0px)';
+  document.body.appendChild(e);var n=e.offsetHeight;e.remove();return n;
+}
+function layout(){
+  var st=inset('top'),sb=inset('bottom'),up=gnav.classList.contains('up');
+  var H=up?gnav.offsetHeight:gnav.offsetHeight-sb;
+  gnav.style.setProperty('--ty',-(innerHeight-H-st-8)+'px');
+  gnav.style.setProperty('--oy',(H/2+24.5)+'px');
+  document.documentElement.style.setProperty('--upPad',(st+8+H+26+12)+'px');
+}
+function sync(){
+  var show=!!me&&!termsOpen;
+  gnav.classList.toggle('on',show);
+  if(!show){app.classList.remove('edit');gnav.classList.remove('up');wasEdit=false;return}
+  var isE=view==='edit';
+  if(isE){if(!wasEdit){efrom=lv;efid=lvid;dirty=false}}
+  else{lv=view;lvid=vid;dirty=false;if(TAB_OF[view]!=null)lastTab=TAB_OF[view]}
+  wasEdit=isE;
+  var cur=isE?2:lastTab;
+  gnav.querySelectorAll('button').forEach(function(b,i){
+    if(i===cur)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+  });
+  if(isE&&!gnav.classList.contains('up'))layout();
+  gnav.classList.toggle('up',isE);
+  app.classList.toggle('edit',isE);
+}
+var _r=render;
+render=function(){try{sync()}catch(e){console.error(e)}return _r.apply(this,arguments)};
+function closeEdit(){go(efrom||'home',efid)}
+function askClose(){if(dirty&&!confirm('書きかけの内容は保存されません。閉じますか？'))return;closeEdit()}
+gnav.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;
+  var i=+b.dataset.i;
+  if(i===2){if(view==='edit')askClose();else{pre=null;preCite=null;go('edit')}return}
+  go(GO[i]);
+});
+app.addEventListener('input',function(){if(view==='edit')dirty=true},true);
+var sy=null,sx=0,ok=false;
+document.addEventListener('touchstart',function(e){
+  if(view!=='edit'){sy=null;return}
+  var t=e.touches[0],g=e.target;
+  ok=gnav.contains(g)||(scrollY<=0&&!/^(TEXTAREA|INPUT|SELECT)$/.test(g.tagName)&&!g.closest('.imgs'));
+  sy=t.clientY;sx=t.clientX;
+},{passive:true});
+document.addEventListener('touchmove',function(e){
+  if(view!=='edit'||!ok||sy===null)return;
+  var t=e.touches[0],dy=t.clientY-sy,dx=Math.abs(t.clientX-sx);
+  if(dy>90&&dy>dx*1.5){sy=null;askClose()}
+},{passive:true});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&view==='edit')askClose()});
+addEventListener('resize',function(){if(view==='edit'&&gnav.classList.contains('up'))layout()});
+})();
+</script>
 </body>
 </html>
