@@ -659,5 +659,90 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape'&&view==='edi
 addEventListener('resize',function(){if(view==='edit'&&gnav.classList.contains('up'))layout()});
 })();
 </script>
+  <style>
+:root{--c1:#F2E0A3;--c2:#F0C6C3;--c3:#C6D8EA;--c4:#CCE2BB;--c5:#D8CBE9;--cr:#e6e1d2;--ln:#6f8a7a}
+@media(prefers-color-scheme:dark){:root{--c1:#6B5E2C;--c2:#6B3F3D;--c3:#33506B;--c4:#3E5E32;--c5:#51406B;--cr:#2c362f;--ln:#93a39a}}
+#app .card::after{background:var(--fold,var(--cr));transition:background .4s}
+.sbar{display:grid;grid-template-columns:repeat(5,1fr);margin-bottom:6px}
+.sst{background:none;border:0;border-radius:8px;padding:4px 0;font-size:10.5px;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer}
+.sst:focus-visible{outline:2px solid var(--ln);outline-offset:2px}
+.sst span{display:block;line-height:1.35;min-height:1.35em;text-align:center}
+.sst svg{width:34px;height:34px;fill:none;stroke:var(--ln);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round;opacity:.7;transition:opacity .2s}
+.sbar.det .sst svg{width:40px;height:40px}
+.sst svg .b{fill:none;transition:fill .3s}
+.sst svg .f{stroke-width:1;opacity:.55}
+.sst.on{color:var(--tx)}
+.sst.on svg{opacity:1}
+.sst.on svg .b{fill:var(--c)}
+.sst.pop svg{animation:sstpress .45s cubic-bezier(.3,1.5,.5,1)}
+@keyframes sstpress{0%{transform:scale(1.35) rotate(-8deg);opacity:.3}55%{transform:scale(.9)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.sst svg,.sst svg .b{transition:none}.sst.pop svg{animation:none}}
+</style>
+<script>
+(function(){
+if(typeof stampBox!=='function'||typeof toggle!=='function'||typeof render!=='function')return;
+var K=[
+ {k:'useful',c:1,n:'参考になった',v:'<path class="b" d="M20 4l10 6v9l-5 7v4H15v-4l-5-7v-9z"/><path class="f" d="M10 10l10 4 10-4M20 14v6"/><path d="M16 34h8M17 37.5h6"/>'},
+ {k:'empathy',c:2,n:'共感した',v:'<path class="b" d="M20 34L6 19v-7l6-5 6 1 2 4 2-4 6-1 6 5v7z"/><path class="f" d="M20 28l-9-10v-4l3-3 4 1 2 3 2-3 4-1 3 3v4z"/><path class="f" d="M20 23l-4-5v-2l2-2 2 1 2-1 2 2v2z"/>'},
+ {k:'cite',c:3,n:'引用したい',v:'<path class="b" d="M12 5h16v30l-8-7-8 7z"/><path class="f" d="M12 5l8 8 8-8M20 13v15"/>'},
+ {k:'learned',c:4,n:'学びがあった',v:'<path class="b" style="stroke-width:1.9" d="M19 27L7 25 3 11l13 3z"/><path class="b" style="stroke-width:1.9" d="M21 21l13-2 3-13-13 4z"/><path style="stroke-width:1.2" d="M20 36V21M15 36h10"/><path class="f" d="M19 27L4 12M21 21L36 7M16 14L7 25M24 10l10 9"/>'},
+ {k:'clear',c:5,n:'新しい視点',v:'<path class="b" d="M6 19l3-5h7l2 5v4l-3 5H9l-3-5z"/><path class="b" d="M34 19l-3-5h-7l-2 5v4l3 5h6l3-5z"/><path d="M18 19l2-2.5 2 2.5"/><path d="M6 19H2.5l-1 5M34 19h3.5l1 5"/><path class="f" d="M9 14l6 14M31 14l-6 14"/><path class="b" d="M32 2l1.8 5.2L39 9l-5.2 1.8L32 16l-1.8-5.2L25 9l5.2-1.8z"/><path class="b" style="stroke-width:1" d="M24 1l.9 2.1L27 4l-2.1.9L24 7l-.9-2.1L21 4l2.1-.9z"/>'}
+];
+function foldCss(d){
+  var m=0,top=[];
+  K.forEach(function(s,i){
+    var v=d.stamps.filter(function(x){return x.stamp_type===s.k}).length;
+    if(v>m){m=v;top=[i]}else if(v===m&&m>0)top.push(i);
+  });
+  var n=top.length;
+  if(!n)return null;
+  if(n===1)return 'var(--c'+K[top[0]].c+')';
+  return 'conic-gradient(from 0deg at 0 100%,'+top.map(function(i,j){
+    return 'var(--c'+K[i].c+') '+(j*90/n)+'deg '+((j+1)*90/n)+'deg';
+  }).join(',')+')';
+}
+function paint(box,d){
+  var c=box.closest('.card');if(!c)return;
+  var css=foldCss(d);
+  if(css)c.style.setProperty('--fold',css);else c.style.removeProperty('--fold');
+}
+stampBox=function(d,det){
+  var box=h('div',{});
+  function draw(pop){
+    var mine=d.user_id===me.id;
+    var bar=h('div',{class:'sbar'+(det?' det':'')});
+    K.forEach(function(s){
+      var c=d.stamps.filter(function(x){return x.stamp_type===s.k});
+      var on=c.some(function(x){return x.user_id===me.id});
+      var b=h('button',{type:'button',class:'sst'+(on?' on':'')+(pop===s.k&&on?' pop':''),title:s.n,'aria-label':s.n,'aria-pressed':on?'true':'false',disabled:mine?'':null,
+        onclick:async function(ev){ev.stopPropagation();await toggle(d,s.k,on);draw(s.k)}});
+      b.style.setProperty('--c','var(--c'+s.c+')');
+      b.innerHTML='<svg viewBox="0 0 40 40" aria-hidden="true">'+s.v+'</svg>'+(det?'<span>'+s.n+'</span>':'')+'<span>'+(c.length||'')+'</span>';
+      bar.appendChild(b);
+    });
+    var kids=[bar];
+    if(det){
+      if(mine)kids.push(h('small',{class:'mu'},'自分の日記には押せません。他の人のハンコがここに集まります。'));
+      K.forEach(function(s){
+        var c=d.stamps.filter(function(x){return x.stamp_type===s.k});
+        if(c.length)kids.push(h('div',{class:'mu'},s.n+'：'+c.map(function(x){return d.sn[x.user_id]||'?'}).join('、')));
+      });
+    }
+    box.replaceChildren.apply(box,kids);
+    paint(box,d);
+  }
+  draw();
+  setTimeout(function(){paint(box,d)},0);
+  return box;
+};
+function fixHelp(){
+  document.querySelectorAll('#app .mu').forEach(function(e){
+    if(e.textContent.indexOf('🟢 役立った！')===0)e.textContent='参考になった ／ 共感した ／ 引用したい ／ 学びがあった ／ 新しい視点';
+  });
+}
+var _r=render;
+render=function(){var p=_r.apply(this,arguments);Promise.resolve(p).then(fixHelp);return p};
+})();
+</script>
 </body>
 </html>
